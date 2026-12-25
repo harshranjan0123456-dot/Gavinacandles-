@@ -1,0 +1,6 @@
+{
+  "name": "GAVINA CANDLES",
+  "description": "Handcrafted luxury soy wax, gel wax, and terracotta clay bowl candles with an interactive 3D candle studio, instant cart drawer, and seamless checkout.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

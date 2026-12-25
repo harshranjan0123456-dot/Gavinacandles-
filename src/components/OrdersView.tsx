@@ -1,0 +1,179 @@
+import { useState } from 'react';
+import { Check, ExternalLink, Package, Search } from 'lucide-react';
+import type { OrderRecord, StoreUser } from '../types/store';
+import { ORDER_STEPS } from '../types/store';
+
+interface OrdersViewProps {
+  orders: OrderRecord[];
+  user: StoreUser | null;
+  localOrderIds: string[];
+  onBackToStore: () => void;
+}
+
+export default function OrdersView({
+  orders,
+  user,
+  localOrderIds,
+  onBackToStore,
+}: OrdersViewProps) {
+  const [query, setQuery] = useState('');
+
+  // Privacy-safe filtering: signed-in user sees their email orders + local device orders;
+  // guests see orders placed on this device OR explicit exact lookup by Order ID / Phone.
+  const trimmed = query.trim().toUpperCase();
+  const digits = query.replace(/\D/g, '');
+
+  const visibleOrders = orders.filter((o) => {
+    if (trimmed) {
+      const idMatch = (o.orderId || o.id || '').toUpperCase() === trimmed;
+      const phoneMatch = digits.length >= 10 && (o.phone || '').replace(/\D/g, '').endsWith(digits.slice(-10));
+      return idMatch || phoneMatch;
+    }
+    const isLocal = localOrderIds.includes(o.orderId || o.id);
+    const isUserOrder = user && o.email?.toLowerCase() === user.email.toLowerCase();
+    return isLocal || isUserOrder;
+  });
+
+  return (
+    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#e4ddd3] pb-6">
+        <div>
+          <h1 className="font-display text-4xl font-semibold text-[#1f1a17]">
+            Orders &amp; Tracking
+          </h1>
+          <p className="mt-1.5 text-sm text-[#6b6058]">
+            {user
+              ? `Showing orders linked to ${user.email}, or search by order ID.`
+              : 'Enter your Order ID (e.g. GC123456) or 10-digit phone number to track your parcel.'}
+          </p>
+        </div>
+      </div>
+
+      {/* Order Lookup Bar */}
+      <div className="mt-6 flex items-center gap-2">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8d8278]" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by Order ID or 10-digit mobile number"
+            className="w-full rounded-lg border border-[#e4ddd3] bg-white py-2.5 pl-10 pr-4 text-sm focus:border-[#b6893a] focus:outline-none"
+          />
+        </div>
+        {query && (
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            className="rounded-lg border border-[#e4ddd3] px-4 py-2.5 text-sm font-medium text-[#1f1a17] hover:bg-[#f2ede6]"
+          >
+            Clear
+          </button>
+        )}
+      </div>
+
+      {/* Orders List */}
+      <div className="mt-8 space-y-5">
+        {visibleOrders.length === 0 ? (
+          <div className="rounded-xl border border-[#e4ddd3] bg-white p-10 text-center">
+            <Package className="mx-auto h-9 w-9 text-[#b8ada1]" />
+            <p className="mt-3 font-display text-2xl text-[#1f1a17]">
+              {trimmed ? 'No matching order found' : 'No orders to display yet'}
+            </p>
+            <p className="mt-1 text-sm text-[#6b6058]">
+              {trimmed
+                ? 'Double-check your Order ID or the 10-digit phone number used at checkout.'
+                : 'Once you place an order, its live status and Delhivery tracking will appear here.'}
+            </p>
+            <button
+              type="button"
+              onClick={onBackToStore}
+              className="mt-5 rounded-lg bg-[#1f1a17] px-5 py-2.5 text-sm font-medium text-[#faf8f5] hover:bg-[#352d27]"
+            >
+              Explore Candles
+            </button>
+          </div>
+        ) : (
+          visibleOrders.map((o) => {
+            const curIdx = Math.max(0, ORDER_STEPS.indexOf(o.status as (typeof ORDER_STEPS)[number]));
+            return (
+              <div
+                key={o.id}
+                className="rounded-xl border border-[#e4ddd3] bg-white p-6"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-semibold text-[#1f1a17] tabular-nums">
+                      Order #{o.orderId || o.id}
+                    </h2>
+                    <p className="text-xs text-[#6b6058] mt-0.5 tabular-nums">
+                      Placed {o.date} · {o.paymentStatus || o.payment}
+                    </p>
+                  </div>
+                  <span className="text-lg font-semibold text-[#1f1a17] tabular-nums">
+                    ₹{o.total}
+                  </span>
+                </div>
+
+                <p className="mt-3 text-sm text-[#4f4640]">{o.items}</p>
+
+                {/* 5-step horizontal progress tracker */}
+                <div className="mt-6 grid grid-cols-5 gap-1">
+                  {ORDER_STEPS.map((step, i) => {
+                    const done = i <= curIdx;
+                    return (
+                      <div key={step} className="flex flex-col items-center text-center">
+                        <div className="relative flex w-full items-center justify-center">
+                          {i > 0 && (
+                            <span
+                              className={`absolute right-1/2 top-1/2 h-[2px] w-full -translate-y-1/2 ${
+                                i <= curIdx ? 'bg-[#2e6b3e]' : 'bg-[#e4ddd3]'
+                              }`}
+                            />
+                          )}
+                          <span
+                            className={`relative z-10 flex h-6 w-6 items-center justify-center rounded-full border text-[11px] font-semibold ${
+                              done
+                                ? 'border-[#2e6b3e] bg-[#2e6b3e] text-white'
+                                : 'border-[#d5cbc0] bg-white text-[#8d8278]'
+                            }`}
+                          >
+                            {done ? <Check className="h-3.5 w-3.5" /> : i + 1}
+                          </span>
+                        </div>
+                        <span
+                          className={`mt-2 text-[10px] sm:text-xs font-medium leading-tight ${
+                            done ? 'text-[#1f1a17]' : 'text-[#8d8278]'
+                          }`}
+                        >
+                          {step}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {o.awb && (
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#faf8f5] border border-[#e4ddd3] px-4 py-3 text-sm">
+                    <span className="text-[#1f1a17] tabular-nums">
+                      <strong>Delhivery AWB:</strong> {o.awb}
+                    </span>
+                    <a
+                      href={`https://www.delhivery.com/track/package/${o.awb}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#1f1a17] px-3.5 py-1.5 text-xs font-medium text-[#faf8f5] hover:bg-[#352d27]"
+                    >
+                      Track Parcel
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}

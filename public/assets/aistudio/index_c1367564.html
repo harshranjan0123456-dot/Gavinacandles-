@@ -1,0 +1,1113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GAVINA CANDLES | Handcrafted Luxury Candles</title>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <style>
+    :root {
+      --bg: #fdfaf5;
+      --surface: #ffffff;
+      --primary: #3e2723;
+      --accent: #b8860b;
+      --accent-hover: #996e08;
+      --text: #2c1e1a;
+      --muted: #6d5c55;
+      --border: #e8dfd5;
+      --success: #2e7d32;
+      --danger: #c62828;
+      --amazon: #ff9900;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    a { text-decoration: none; color: inherit; }
+    button { cursor: pointer; border: none; font-family: inherit; transition: 0.2s; }
+    input, textarea, select { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; background: #fff; }
+    input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(184,134,11,0.12); }
+
+    /* Dynamic Scrolling Offer Bar (Hidden when no active banner coupons) */
+    .offer-bar {
+      background: linear-gradient(90deg, #2b1a17, #4e342e, #2b1a17);
+      color: #f8e7c2;
+      padding: 8px 0;
+      font-size: 13px;
+      font-weight: 600;
+      overflow: hidden;
+      white-space: nowrap;
+      position: relative;
+    }
+    .offer-marquee {
+      display: inline-block;
+      padding-left: 100%;
+      animation: gc-marquee 20s linear infinite;
+    }
+    .offer-marquee:hover { animation-play-state: paused; }
+    .offer-chip-sep { margin: 0 22px; color: var(--accent); }
+    @keyframes gc-marquee {
+      0% { transform: translateX(0%); }
+      100% { transform: translateX(-100%); }
+    }
+
+    header { background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 100; backdrop-filter: blur(8px); }
+    .nav { max-width: 1200px; margin: auto; padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .logo { font-size: 21px; font-weight: 800; color: var(--primary); letter-spacing: 0.8px; cursor: pointer; }
+    .logo span { color: var(--accent); }
+    .nav-links { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .nav-btn { background: transparent; color: var(--text); font-size: 14px; font-weight: 600; padding: 7px 11px; border-radius: 8px; }
+    .nav-btn:hover { background: #f3ece2; }
+    .badge { background: var(--accent); color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 10px; margin-left: 3px; }
+
+    .container { max-width: 1200px; margin: auto; padding: 20px 18px 80px; }
+    .hidden { display: none !important; }
+
+    .hero { background: linear-gradient(135deg, #3e2723 0%, #6d4c41 100%); color: #fff; padding: 44px 24px; border-radius: 16px; text-align: center; margin-bottom: 24px; box-shadow: 0 8px 24px rgba(62,39,35,0.12); }
+    .hero h1 { font-size: 28px; margin-bottom: 10px; color: #f8e7c2; }
+    .hero p { font-size: 14px; max-width: 600px; margin: 0 auto 18px; color: #f1e6d8; }
+
+    .btn { padding: 10px 15px; border-radius: 8px; font-weight: 600; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+    .btn-gold { background: var(--accent); color: #fff; }
+    .btn-gold:hover { background: var(--accent-hover); }
+    .btn-dark { background: var(--primary); color: #fff; }
+    .btn-dark:hover { background: #261714; }
+    .btn-amazon { background: var(--amazon); color: #111; }
+    .btn-amazon:hover { background: #e68a00; }
+    .btn-outline { background: #fff; border: 1px solid var(--border); color: var(--text); }
+    .btn-outline:hover { background: #f3ece2; }
+    .btn-danger { background: var(--danger); color: #fff; }
+
+    .marketplaces { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; text-align: center; margin-bottom: 24px; }
+    .marketplaces p { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+    .mp-badges { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+    .mp-badge { padding: 5px 13px; border-radius: 20px; font-size: 12px; font-weight: 700; border: 1px solid var(--border); background: #faf6f0; }
+
+    .section-title { font-size: 20px; color: var(--primary); margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; transition: transform 0.2s, box-shadow 0.2s; }
+    .card:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(62,39,35,0.08); }
+    .card-img-wrap { position: relative; width: 100%; height: 220px; background: #f7f3ed; cursor: pointer; overflow: hidden; }
+    .card-img-wrap img { width: 100%; height: 100%; object-fit: contain; padding: 6px; }
+    .img-count { position: absolute; bottom: 8px; right: 8px; background: rgba(0,0,0,0.65); color: #fff; font-size: 11px; padding: 3px 8px; border-radius: 12px; }
+    .var-badge { position: absolute; top: 8px; left: 8px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 12px; }
+    .card-body { padding: 14px; flex: 1; display: flex; flex-direction: column; }
+    .card-title { font-size: 15px; font-weight: 700; color: var(--primary); margin-bottom: 3px; cursor: pointer; }
+    .card-cat { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+    .price-row { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+    .price { font-size: 18px; font-weight: 800; color: var(--primary); }
+    .mrp { font-size: 13px; color: var(--muted); text-decoration: line-through; }
+    .off { font-size: 12px; font-weight: 700; color: var(--success); }
+    .card-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
+    .card-actions .btn-amazon { grid-column: span 2; }
+
+    .variant-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+    .v-chip { padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; font-weight: 600; background: #faf6f0; cursor: pointer; }
+    .v-chip.active { border-color: var(--accent); background: #fff3d6; color: var(--primary); }
+
+    /* Full-Screen Product Modal + Swipeable Image Carousel */
+    .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
+    .modal { background: var(--surface); border-radius: 12px; max-width: 860px; width: 100%; max-height: 92vh; overflow-y: auto; padding: 22px; position: relative; }
+    .modal-close { position: fixed; top: 14px; right: 16px; width: 36px; height: 36px; border-radius: 50%; background: rgba(255,255,255,0.92); box-shadow: 0 2px 10px rgba(0,0,0,0.15); font-size: 22px; color: var(--primary); z-index: 10050; display: flex; align-items: center; justify-content: center; }
+
+    #productModal { padding: 0 !important; align-items: stretch !important; justify-content: stretch !important; }
+    #productModal > .modal {
+      width: 100vw !important;
+      max-width: 100vw !important;
+      height: 100vh !important;
+      max-height: 100vh !important;
+      border-radius: 0 !important;
+      overflow-y: auto !important;
+      padding: 20px 24px 160px 24px !important;
+    }
+    #productModal .gallery-layout {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      max-width: 1180px;
+      margin: 0 auto;
+      align-items: start;
+    }
+
+    /* Swipeable Main Image Slider */
+    .img-slider-wrap { position: relative; border-radius: 12px; overflow: hidden; background: #f9f7f4; border: 1px solid var(--border); }
+    .img-slider {
+      display: flex;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scroll-behavior: smooth;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .img-slider::-webkit-scrollbar { display: none; }
+    .img-slider img {
+      flex: 0 0 100%;
+      width: 100%;
+      height: 55vh;
+      max-height: 460px;
+      object-fit: contain;
+      scroll-snap-align: center;
+      background: #f9f7f4;
+      cursor: zoom-in;
+    }
+    .slider-counter {
+      position: absolute;
+      bottom: 10px;
+      right: 10px;
+      background: rgba(0,0,0,0.65);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 12px;
+    }
+    .slider-dots { display: flex; justify-content: center; gap: 6px; margin-top: 8px; }
+    .slider-dot { width: 7px; height: 7px; border-radius: 50%; background: #d5c9bc; transition: 0.2s; }
+    .slider-dot.active { background: var(--primary); width: 18px; border-radius: 6px; }
+
+    .thumbs { display: flex; gap: 8px; margin-top: 10px; overflow-x: auto; padding-bottom: 4px; }
+    .thumbs img { width: 58px; height: 58px; object-fit: cover; border-radius: 8px; border: 2px solid transparent; cursor: pointer; flex-shrink: 0; }
+    .thumbs img.active { border-color: var(--accent); }
+
+    .prod-specs-box { margin-top: 14px; padding: 14px 16px; background: #faf8f5; border: 1px solid #e8e2d9; border-radius: 10px; font-size: 14px; line-height: 1.6; }
+    .prod-specs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 14px; margin-top: 10px; }
+
+    /* Sticky Bottom Action Bar — Raised above Netlify Badge on Mobile */
+    #productModal .card-actions {
+      position: fixed !important;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #ffffff;
+      padding: 12px 20px 14px;
+      box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.12);
+      z-index: 9999;
+      display: flex !important;
+      flex-direction: row;
+      gap: 10px;
+      margin: 0 !important;
+    }
+    #productModal .card-actions .btn { flex: 1; padding: 12px 10px; font-size: 14px; }
+
+    /* Checkout Coupon Chips */
+    .coupon-box { margin-top: 16px; padding: 14px; background: #faf6f0; border: 1px dashed var(--accent); border-radius: 10px; }
+    .coupon-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .coupon-chip {
+      padding: 6px 12px;
+      background: #fff;
+      border: 1px solid var(--accent);
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--primary);
+      cursor: pointer;
+    }
+    .coupon-chip:hover { background: #fff3d6; }
+
+    /* Admin / Panels / Tables */
+    .panel-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 18px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    th { background: #faf6f0; color: var(--primary); font-weight: 700; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .tab-btn { padding: 8px 14px; border-radius: 8px; background: #f3ece2; color: var(--primary); font-weight: 600; font-size: 13px; }
+    .tab-btn.active { background: var(--primary); color: #fff; }
+
+    .tracker { display: flex; justify-content: space-between; margin: 14px 0; }
+    .tracker-step { text-align: center; font-size: 11px; flex: 1; color: var(--muted); font-weight: 600; }
+    .tracker-dot { width: 18px; height: 18px; border-radius: 50%; background: var(--border); margin: 0 auto 4px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 10px; }
+    .tracker-step.done .tracker-dot { background: var(--success); }
+    .tracker-step.done { color: var(--success); }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .form-group { margin-bottom: 10px; }
+    .form-group label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 4px; color: var(--primary); }
+
+    /* Full-Screen Image Zoom Overlay */
+    #imgZoomOverlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.92); z-index: 99999; align-items: center; justify-content: center; padding: 16px; cursor: zoom-out; }
+    #imgZoomOverlay img { max-width: 95vw; max-height: 92vh; object-fit: contain; border-radius: 8px; }
+
+    /* Floating WhatsApp Button */
+    .wa-float {
+      position: fixed;
+      right: 16px;
+      bottom: 126px;
+      width: 50px;
+      height: 50px;
+      background: #25D366;
+      color: #fff;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.25);
+      z-index: 10000;
+    }
+
+    footer { background: var(--primary); color: #e8dfd5; text-align: center; padding: 24px 16px 70px; margin-top: 40px; font-size: 13px; }
+    footer a { color: #f8e7c2; }
+
+    @media (max-width: 768px) {
+      .form-grid { grid-template-columns: 1fr; }
+      #productModal > .modal { padding: 14px 14px 185px 14px !important; }
+      #productModal .gallery-layout { grid-template-columns: 1fr; gap: 14px; }
+      .img-slider img { height: 42vh; }
+      /* Leave bottom space so Powered by Netlify badge NEVER covers Buy on Amazon */
+      #productModal .card-actions {
+        padding: 10px 12px 58px 12px !important;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      #productModal .card-actions .btn { font-size: 12px; padding: 10px 8px; flex: 1 1 30%; }
+      #productModal .card-actions .btn-amazon { flex: 1 1 100%; }
+      .wa-float { bottom: 158px; right: 12px; width: 46px; height: 46px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Dynamic Scrolling Offer Bar (Hidden automatically when no active coupons are toggled ON) -->
+  <div class="offer-bar hidden" id="offerBannerWrap">
+    <div class="offer-marquee" id="offerBanner"></div>
+  </div>
+
+  <header>
+    <div class="nav">
+      <div class="logo" onclick="showView('store')">GAVINA <span>CANDLES</span></div>
+      <div class="nav-links">
+        <button class="nav-btn" onclick="showView('store')">Shop</button>
+        <button class="nav-btn" onclick="showView('orders')">My Orders</button>
+        <button class="nav-btn" onclick="showView('cart')">Cart <span class="badge" id="cartCount">0</span></button>
+        <button class="nav-btn" id="authBtn" onclick="openAuthModal()">Login</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- CUSTOMER STORE -->
+    <section id="view-store">
+      <div class="hero">
+        <h1>Handcrafted Luxury for Every Occasion</h1>
+        <p>Artisanal soy wax, gel wax &amp; terracotta clay bowl candles made with love in India.</p>
+        <button class="btn btn-gold" onclick="document.getElementById('productGrid').scrollIntoView({behavior:'smooth'})">Explore Collection</button>
+      </div>
+
+      <div class="marketplaces">
+        <p>We are also available on</p>
+        <div class="mp-badges">
+          <span class="mp-badge">Amazon</span>
+          <span class="mp-badge">Flipkart</span>
+          <span class="mp-badge">Meesho</span>
+          <span class="mp-badge">JioMart</span>
+        </div>
+      </div>
+
+      <div class="section-title"><span>Our Candles</span></div>
+      <div class="grid" id="productGrid"></div>
+    </section>
+
+    <!-- CART -->
+    <section id="view-cart" class="hidden">
+      <h2 class="section-title">Your Shopping Cart</h2>
+      <div id="cartContent" class="panel-box"></div>
+    </section>
+
+    <!-- ORDERS -->
+    <section id="view-orders" class="hidden">
+      <h2 class="section-title">My Orders &amp; Live Tracking</h2>
+      <div id="ordersContent"></div>
+    </section>
+
+    <!-- SELLER / ADMIN PANEL -->
+    <section id="view-admin" class="hidden">
+      <div class="section-title">
+        <span>GAVINA CANDLES — Seller Panel</span>
+        <button class="btn btn-outline" onclick="showView('store')">Back to Store</button>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn active" onclick="switchAdminTab('products', this)">Products &amp; Variants</button>
+        <button class="tab-btn" onclick="switchAdminTab('offers', this)">Coupons &amp; Offer Bar</button>
+        <button class="tab-btn" onclick="switchAdminTab('orders', this)">Orders &amp; Tracking</button>
+        <button class="tab-btn" onclick="switchAdminTab('carts', this)">Customer Carts</button>
+      </div>
+
+      <!-- TAB 1: PRODUCTS -->
+      <div id="admin-products">
+        <div class="panel-box">
+          <h3 style="margin-bottom:12px;">Add / Edit Product</h3>
+          <div style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-dark" id="tabStep1" onclick="showCatalogStep(1)">1. Images &amp; Details *</button>
+            <button type="button" class="btn btn-outline" id="tabStep2" onclick="showCatalogStep(2)">2. Price &amp; Stock *</button>
+            <button type="button" class="btn btn-outline" id="tabStep3" onclick="showCatalogStep(3)">3. Variants (Optional)</button>
+          </div>
+
+          <div id="catalogStep1">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">
+              <div><label><strong>Product / Style SKU *</strong></label><input type="text" id="pSku" placeholder="e.g. GAVINA-DIYA-01" /></div>
+              <div><label><strong>Product Name *</strong></label><input type="text" id="pName" placeholder="e.g. Floral Terracotta Diya Candle" /></div>
+              <div><label><strong>Category</strong></label><input type="text" id="pCat" placeholder="e.g. Festive Candles" /></div>
+              <div><label><strong>Color</strong></label><input type="text" id="pColor" placeholder="e.g. Terracotta / Ivory" /></div>
+              <div><label><strong>Material</strong></label><input type="text" id="pMaterial" placeholder="e.g. Soy Wax &amp; Clay Pot" /></div>
+              <div><label><strong>Dimensions (L × B × H)</strong></label><input type="text" id="pDim" placeholder="e.g. 11 × 11 × 5 cm" /></div>
+              <div><label><strong>Weight (g)</strong></label><input type="text" id="pWeight" placeholder="e.g. 250g" /></div>
+              <div><label><strong>Net Quantity</strong></label><input type="text" id="pNetQty" placeholder="e.g. Pack of 2" /></div>
+              <div><label><strong>Amazon Link</strong></label><input type="url" id="pAmazonUrl" placeholder="https://www.amazon.in/dp/..." /></div>
+              <div><label><strong>Flipkart Link</strong></label><input type="url" id="pFlipkartUrl" placeholder="https://www.flipkart.com/..." /></div>
+              <div><label><strong>Meesho Link</strong></label><input type="url" id="pMeeshoUrl" placeholder="https://www.meesho.com/..." /></div>
+              <div><label><strong>JioMart Link</strong></label><input type="url" id="pJiomartUrl" placeholder="https://www.jiomart.com/..." /></div>
+            </div>
+            <div style="margin-top:12px;">
+              <label><strong>Upload Images (Max 6)</strong></label>
+              <input type="file" id="pImages" accept="image/*" multiple onchange="previewProductImages(event)" />
+              <div id="imgPreview" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;"></div>
+            </div>
+            <div style="margin-top:12px;">
+              <label><strong>Description</strong></label>
+              <textarea id="pDesc" rows="3" placeholder="Handmade scented wax candle..."></textarea>
+            </div>
+            <div style="margin-top:12px;">
+              <button type="button" class="btn btn-gold" onclick="showCatalogStep(2)">Next: Price &amp; Stock →</button>
+            </div>
+          </div>
+
+          <div id="catalogStep2" style="display:none;">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px;">
+              <div><label><strong>MRP (₹) *</strong></label><input type="number" id="pMrp" placeholder="499" /></div>
+              <div><label><strong>Selling Price (₹) *</strong></label><input type="number" id="pPrice" placeholder="299" /></div>
+              <div><label><strong>Stock Qty *</strong></label><input type="number" id="pStock" placeholder="50" /></div>
+            </div>
+            <div style="margin-top:14px; display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline" onclick="showCatalogStep(1)">← Back</button>
+              <button type="button" class="btn btn-gold" onclick="showCatalogStep(3)">Variants (Optional) →</button>
+              <button type="button" class="btn btn-dark" onclick="saveMeeshoProduct()">Save &amp; Live Product</button>
+            </div>
+          </div>
+
+          <div id="catalogStep3" style="display:none;">
+            <div id="variantRows"></div>
+            <button type="button" class="btn btn-gold" style="margin-top:8px;" onclick="addMeeshoVariantRow()">+ Add Variant</button>
+            <div style="margin-top:14px; display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline" onclick="showCatalogStep(2)">← Back</button>
+              <button type="button" class="btn btn-dark" onclick="saveMeeshoProduct()">Save &amp; Live Product</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-box" style="overflow-x:auto;">
+          <h3 style="margin-bottom:10px;">All Live Products</h3>
+          <table>
+            <thead><tr><th>Photo</th><th>SKU &amp; Name</th><th>Variants</th><th>Photos</th><th>Actions</th></tr></thead>
+            <tbody id="adminProductsTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 2: MULTI-COUPON & SCROLLING OFFER BAR -->
+      <div id="admin-offers" class="hidden panel-box">
+        <h3 style="margin-bottom:10px;">Add New Coupon / Offer</h3>
+        <p style="font-size:13px; color:var(--muted); margin-bottom:14px;">
+          Jis offer par <strong>Show in Top Scrolling Banner</strong> ON karoge, sirf wahi homepage ke upar chalega. Agar koi bhi ON nahi hai, toh top bar automatically chhup jayega.
+        </p>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Offer Name *</label>
+            <input type="text" id="newOfferName" placeholder="e.g. Diwali Offer" />
+          </div>
+          <div class="form-group">
+            <label>Coupon Code *</label>
+            <input type="text" id="newCouponCode" placeholder="e.g. GAVINADIWALI" />
+          </div>
+          <div class="form-group">
+            <label>Discount (%) *</label>
+            <input type="number" id="newCouponPct" min="1" max="90" placeholder="e.g. 10" />
+          </div>
+          <div class="form-group" style="display:flex; align-items:center; gap:8px; padding-top:20px;">
+            <input type="checkbox" id="newShowBanner" style="width:auto;" checked />
+            <label style="margin:0; cursor:pointer;" for="newShowBanner">Show in Top Scrolling Banner</label>
+          </div>
+        </div>
+        <button class="btn btn-gold" onclick="addCoupon()">+ Save Coupon</button>
+
+        <h3 style="margin:22px 0 10px;">Active Coupons</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>Offer Name</th><th>Code</th><th>Discount</th><th>Top Banner</th><th>Action</th></tr></thead>
+            <tbody id="couponsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 3: ORDERS -->
+      <div id="admin-orders" class="hidden panel-box" style="overflow-x:auto;">
+        <h3 style="margin-bottom:10px;">Customer Orders</h3>
+        <div id="adminOrdersList"></div>
+      </div>
+
+      <!-- TAB 4: CARTS -->
+      <div id="admin-carts" class="hidden panel-box" style="overflow-x:auto;">
+        <h3 style="margin-bottom:10px;">Customer Carts</h3>
+        <div id="adminCartsList"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Product Detail Modal -->
+  <div id="productModal" class="modal-bg hidden" onclick="if(event.target===this) closeModal('productModal')">
+    <button class="modal-close" onclick="closeModal('productModal')">&times;</button>
+    <div class="modal"><div id="productModalContent"></div></div>
+  </div>
+
+  <!-- Customer Auth Modal -->
+  <div id="authModal" class="modal-bg hidden" onclick="if(event.target===this) closeModal('authModal')">
+    <div class="modal" style="max-width:400px;">
+      <button class="modal-close" style="position:absolute;" onclick="closeModal('authModal')">&times;</button>
+      <h3 style="margin-bottom:12px;">Customer Account</h3>
+      <div class="form-group"><label>Full Name</label><input type="text" id="authName" placeholder="Your name" /></div>
+      <div class="form-group"><label>Email *</label><input type="email" id="authEmail" placeholder="you@gmail.com" /></div>
+      <div class="form-group"><label>Password (min 6 chars) *</label><input type="password" id="authPass" placeholder="••••••" /></div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <button class="btn btn-dark" onclick="firebaseLogin()">Login</button>
+        <button class="btn btn-gold" onclick="firebaseSignup()">Create Account</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Secret Admin Login Modal -->
+  <div id="adminLoginModal" class="modal-bg hidden" onclick="if(event.target===this) closeModal('adminLoginModal')">
+    <div class="modal" style="max-width:360px;">
+      <button class="modal-close" style="position:absolute;" onclick="closeModal('adminLoginModal')">&times;</button>
+      <h3 style="margin-bottom:12px;">Seller Login</h3>
+      <div class="form-group"><label>Admin Password</label><input type="password" id="adminPassInput" /></div>
+      <button class="btn btn-dark" style="width:100%;" onclick="verifyAdminLogin()">Unlock</button>
+    </div>
+  </div>
+
+  <footer>
+    <p><strong>GAVINA CANDLES</strong> — Handcrafted Decorative Candles</p>
+    <p style="margin-top:6px;">Support: <a href="mailto:hello@gavina.com">hello@gavina.com</a> | gavinacandles.com</p>
+    <p style="margin-top:6px; font-size:12px; opacity:0.8; user-select:none;" onclick="handleSecretTap()">© 2026 GAVINA CANDLES. All rights reserved.</p>
+  </footer>
+
+  <!-- Floating WhatsApp Button -->
+  <a href="https://wa.me/918863031090?text=Hi%20Gavina%20Candles%2C%20mujhe%20product%20ke%20baare%20mein%20jaankari%20chahiye." target="_blank" rel="noopener" class="wa-float" aria-label="WhatsApp Support">
+    <svg width="26" height="26" viewBox="0 0 32 32" fill="currentColor"><path d="M16 .5C7.4.5.5 7.4.5 16c0 2.8.7 5.5 2.1 7.9L.5 31.5l7.8-2c2.3 1.3 5 2 7.7 2 8.6 0 15.5-6.9 15.5-15.5S24.6.5 16 .5zm0 28.3c-2.4 0-4.8-.6-6.9-1.9l-.5-.3-4.6 1.2 1.2-4.5-.3-.5C3.6 20.6 3 18.3 3 16 3 8.8 8.8 3 16 3s13 5.8 13 13-5.8 12.8-13 12.8zm7.1-9.6c-.4-.2-2.3-1.1-2.6-1.3-.4-.1-.6-.2-.9.2-.3.4-1 1.3-1.2 1.5-.2.3-.5.3-.9.1-2.3-1.1-3.8-2-5.3-4.6-.4-.7.4-.6 1.1-2.1.1-.3.1-.5 0-.7-.1-.2-.9-2.1-1.2-2.9-.3-.8-.7-.7-.9-.7h-.8c-.3 0-.7.1-1.1.5-.4.4-1.4 1.4-1.4 3.4s1.5 3.9 1.7 4.2c.2.3 2.9 4.4 7 6.2 2.6 1.1 3.6 1.2 4.9 1 .8-.1 2.3-.9 2.6-1.9.3-.9.3-1.7.2-1.9-.1-.1-.4-.2-.8-.4z"/></svg>
+  </a>
+
+  <div id="imgZoomOverlay" onclick="this.style.display='none'">
+    <img id="imgZoomTarget" src="" alt="Zoomed Product" />
+  </div>
+
+  <!-- FIREBASE SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+
+  <script>
+    // ==================== FIREBASE CONFIG ====================
+    const firebaseConfig = {
+      apiKey: "AIzaSyAkqxo2Di7wzBLltYYah5vf1JNZSQRo13g",
+      authDomain: "gavina-candles.firebaseapp.com",
+      projectId: "gavina-candles",
+      storageBucket: "gavina-candles.firebasestorage.app",
+      messagingSenderId: "246075347474",
+      appId: "1:246075347474:web:a01e6cace40c13b6743ecb",
+      measurementId: "G-7D3N22LB1K"
+    };
+
+    // ==================== RAZORPAY LIVE KEY ID ====================
+    const RAZORPAY_KEY_ID = "rzp_live_UGFRVW2lTDL6Gt";
+
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+    const ADMIN_PASS = "gavina2026";
+    const STEPS = ["Order Placed", "Packed", "Shipped", "Out for Delivery", "Delivered"];
+
+    let uploadedImgUrls = [];
+    let modalSelectedSku = "";
+    let state = {
+      products: [],
+      cart: JSON.parse(localStorage.getItem("gc_v3_cart")) || [],
+      orders: [],
+      user: null,
+      coupons: []
+    };
+
+    // ==================== REAL-TIME FIRESTORE LISTENERS ====================
+    db.collection("products").onSnapshot(snap => {
+      state.products = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderProducts();
+      if (!document.getElementById("view-admin").classList.contains("hidden")) renderAdminProducts();
+    });
+
+    db.collection("settings").doc("coupons").onSnapshot(doc => {
+      state.coupons = (doc.exists && Array.isArray(doc.data().list)) ? doc.data().list : [];
+      renderOfferBanner();
+      if (!document.getElementById("view-admin").classList.contains("hidden")) renderCouponsTable();
+      if (!document.getElementById("view-cart").classList.contains("hidden")) renderCart();
+    });
+
+    db.collection("orders").orderBy("createdAt", "desc").onSnapshot(snap => {
+      state.orders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      if (!document.getElementById("view-orders").classList.contains("hidden")) renderOrders();
+      if (!document.getElementById("view-admin").classList.contains("hidden")) renderAdminOrders();
+    });
+
+    auth.onAuthStateChanged(user => {
+      state.user = user ? { uid: user.uid, email: user.email, name: user.displayName || user.email.split("@")[0] } : null;
+      document.getElementById("authBtn").innerText = state.user ? `Hi, ${state.user.name.split(" ")[0]}` : "Login";
+    });
+
+    // ==================== DYNAMIC SCROLLING OFFER BANNER ====================
+    function renderOfferBanner() {
+      const wrap = document.getElementById("offerBannerWrap");
+      const bar = document.getElementById("offerBanner");
+      const active = state.coupons.filter(c => c.showBanner && c.active !== false);
+      if (active.length === 0) {
+        wrap.classList.add("hidden");
+        bar.innerHTML = "";
+        return;
+      }
+      const items = active.map(c =>
+        `✨ <strong>${c.offerName}</strong> — ${c.discountPct}% OFF | Use code: <strong style="color:#ffd54f;">${c.code}</strong>`
+      );
+      bar.innerHTML = items.join('<span class="offer-chip-sep">•</span>');
+      wrap.classList.remove("hidden");
+    }
+
+    function saveCartLocal() {
+      localStorage.setItem("gc_v3_cart", JSON.stringify(state.cart));
+      document.getElementById("cartCount").innerText = state.cart.reduce((s, i) => s + i.qty, 0);
+      if (state.user) {
+        db.collection("carts").doc(state.user.uid).set({ customer: state.user.email, items: state.cart, updatedAt: Date.now() }).catch(() => {});
+      }
+    }
+
+    function showView(view) {
+      ["store", "cart", "orders", "admin"].forEach(v => document.getElementById("view-" + v).classList.toggle("hidden", v !== view));
+      if (view === "cart") renderCart();
+      if (view === "orders") renderOrders();
+      if (view === "admin") { renderAdminProducts(); renderCouponsTable(); renderAdminOrders(); loadAdminCarts(); }
+      window.scrollTo(0, 0);
+    }
+
+    function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
+
+    // ==================== STOREFRONT ====================
+    function renderProducts() {
+      const grid = document.getElementById("productGrid");
+      if (state.products.length === 0) {
+        grid.innerHTML = `<div class="panel-box" style="grid-column:1/-1; text-align:center;">New handcrafted candles are coming soon. Stay tuned!</div>`;
+        return;
+      }
+      grid.innerHTML = state.products.map(p => {
+        const v0 = (p.variants && p.variants[0]) || { sku: p.parentSku, price: 0, mrp: 0, amazonUrl: "" };
+        const off = v0.mrp > v0.price ? Math.round(((v0.mrp - v0.price) / v0.mrp) * 100) : 0;
+        const amz = v0.amazonUrl || p.amazonUrl || "#";
+        return `
+          <div class="card">
+            <div class="card-img-wrap" onclick="openProductModal('${p.id}')">
+              <img src="${(p.images && p.images[0]) || ''}" alt="${p.name}" loading="lazy" />
+              ${p.variants && p.variants.length > 1 ? `<span class="var-badge">${p.variants.length} Variants</span>` : ''}
+              <span class="img-count">${(p.images || []).length} Photos</span>
+            </div>
+            <div class="card-body">
+              <div class="card-title" onclick="openProductModal('${p.id}')">${p.name}</div>
+              <div class="card-cat">${p.category || 'Handcrafted Candle'}</div>
+              <div class="price-row">
+                <span class="price">₹${v0.price}</span>
+                ${v0.mrp > v0.price ? `<span class="mrp">₹${v0.mrp}</span>` : ''}
+                ${off > 0 ? `<span class="off">${off}% OFF</span>` : ''}
+              </div>
+              <div class="card-actions">
+                <button class="btn btn-outline" onclick="addToCart('${p.id}', '${v0.sku}')">Add to Cart</button>
+                <button class="btn btn-dark" onclick="buyNow('${p.id}', '${v0.sku}')">Buy Now</button>
+                ${amz !== "#" ? `<a class="btn btn-amazon" href="${amz}" target="_blank" rel="noopener">Buy on Amazon</a>` : ''}
+              </div>
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    // ==================== PRODUCT MODAL WITH SWIPEABLE GALLERY ====================
+    function openProductModal(id) {
+      const p = state.products.find(x => x.id === id);
+      if (!p) return;
+      const imgs = (p.images && p.images.length) ? p.images : [""];
+      modalSelectedSku = p.variants[0].sku;
+
+      const sliderImgs = imgs.map(src => `<img src="${src}" alt="${p.name}" onclick="openImgZoom(this.src)" />`).join("");
+      const dotsHtml = imgs.map((_, i) => `<span class="slider-dot ${i===0?'active':''}" onclick="jumpToSlide(${i})"></span>`).join("");
+      const thumbsHtml = imgs.map((src, i) => `<img src="${src}" class="${i===0?'active':''}" onclick="jumpToSlide(${i})" />`).join("");
+      const chipsHtml = p.variants.map((v, i) => `<button class="v-chip ${i===0?'active':''}" onclick="selectModalVariant('${p.id}', '${v.sku}', this)">${v.label}</button>`).join("");
+
+      const v0 = p.variants[0];
+      const off = v0.mrp > v0.price ? Math.round(((v0.mrp - v0.price) / v0.mrp) * 100) : 0;
+      const amz = v0.amazonUrl || p.amazonUrl || "";
+
+      document.getElementById("productModalContent").innerHTML = `
+        <div class="gallery-layout">
+          <div>
+            <div class="img-slider-wrap">
+              <div class="img-slider" id="modalImgSlider" onscroll="syncSliderUI(${imgs.length})">${sliderImgs}</div>
+              ${imgs.length > 1 ? `<div class="slider-counter" id="sliderCounter">1 / ${imgs.length}</div>` : ''}
+            </div>
+            ${imgs.length > 1 ? `<div class="slider-dots" id="sliderDots">${dotsHtml}</div>` : ''}
+            <div class="thumbs" id="modalThumbs">${thumbsHtml}</div>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <h2 style="color:var(--primary);">${p.name}</h2>
+            <p style="font-size:12px; color:var(--muted);">SKU: <strong id="mSku">${v0.sku}</strong></p>
+            <div class="price-row">
+              <span class="price" id="mPrice" style="font-size:24px;">₹${v0.price}</span>
+              <span class="mrp" id="mMrp">${v0.mrp > v0.price ? '₹' + v0.mrp : ''}</span>
+              <span class="off" id="mOff">${off > 0 ? off + '% OFF' : ''}</span>
+            </div>
+            <div>
+              <strong style="font-size:12px; color:var(--primary);">Choose Variant:</strong>
+              <div class="variant-chips">${chipsHtml}</div>
+            </div>
+            ${buildProductSpecsHtml(p)}
+          </div>
+        </div>
+        <div class="card-actions">
+          <button class="btn btn-outline" onclick="addToCart('${p.id}', modalSelectedSku); closeModal('productModal');">Add to Cart</button>
+          <button class="btn btn-dark" onclick="buyNow('${p.id}', modalSelectedSku); closeModal('productModal');">Buy Now</button>
+          ${amz ? `<a id="mAmazon" class="btn btn-amazon" href="${amz}" target="_blank" rel="noopener">Buy on Amazon</a>` : ''}
+        </div>`;
+      document.getElementById("productModal").classList.remove("hidden");
+    }
+
+    function jumpToSlide(idx) {
+      const slider = document.getElementById("modalImgSlider");
+      if (!slider) return;
+      slider.scrollTo({ left: idx * slider.clientWidth, behavior: "smooth" });
+    }
+
+    function syncSliderUI(total) {
+      const slider = document.getElementById("modalImgSlider");
+      if (!slider) return;
+      const idx = Math.round(slider.scrollLeft / Math.max(1, slider.clientWidth));
+      const cnt = document.getElementById("sliderCounter");
+      if (cnt) cnt.innerText = `${idx + 1} / ${total}`;
+      document.querySelectorAll("#sliderDots .slider-dot").forEach((d, i) => d.classList.toggle("active", i === idx));
+      document.querySelectorAll("#modalThumbs img").forEach((t, i) => t.classList.toggle("active", i === idx));
+    }
+
+    function selectModalVariant(prodId, sku, btn) {
+      const p = state.products.find(x => x.id === prodId);
+      const v = p.variants.find(x => x.sku === sku);
+      if (!v) return;
+      modalSelectedSku = sku;
+      const off = v.mrp > v.price ? Math.round(((v.mrp - v.price) / v.mrp) * 100) : 0;
+      document.getElementById("mSku").innerText = v.sku;
+      document.getElementById("mPrice").innerText = "₹" + v.price;
+      document.getElementById("mMrp").innerText = v.mrp > v.price ? "₹" + v.mrp : "";
+      document.getElementById("mOff").innerText = off > 0 ? off + "% OFF" : "";
+      const amzEl = document.getElementById("mAmazon");
+      if (amzEl) amzEl.href = v.amazonUrl || p.amazonUrl || "#";
+      document.querySelectorAll(".v-chip").forEach(c => c.classList.remove("active"));
+      btn.classList.add("active");
+    }
+
+    function openImgZoom(src) {
+      const ov = document.getElementById("imgZoomOverlay");
+      document.getElementById("imgZoomTarget").src = src;
+      ov.style.display = "flex";
+    }
+
+    function buildProductSpecsHtml(p) {
+      const rows = [
+        p.category ? `<div><strong>Category:</strong> ${p.category}</div>` : "",
+        p.color ? `<div><strong>Color:</strong> ${p.color}</div>` : "",
+        p.material ? `<div><strong>Material:</strong> ${p.material}</div>` : "",
+        p.dimensions ? `<div><strong>Dimensions:</strong> ${p.dimensions}</div>` : "",
+        p.weight ? `<div><strong>Weight:</strong> ${p.weight}</div>` : "",
+        p.netQty ? `<div><strong>Net Quantity:</strong> ${p.netQty}</div>` : ""
+      ].filter(Boolean).join("");
+      const descText = p.description || p.desc || "";
+      if (!rows && !descText) return "";
+      return `
+        <div class="prod-specs-box">
+          <h4 style="margin:0 0 6px 0;">Product Details &amp; Specifications</h4>
+          ${rows ? `<div class="prod-specs-grid">${rows}</div>` : ""}
+          ${descText ? `<p style="margin:10px 0 0 0; color:#444; white-space:pre-line;">${descText}</p>` : ""}
+        </div>`;
+    }
+
+    // ==================== CART, COUPON PICKER & RAZORPAY ====================
+    function addToCart(prodId, sku) {
+      const existing = state.cart.find(c => c.prodId === prodId && c.sku === sku);
+      if (existing) existing.qty++;
+      else state.cart.push({ prodId, sku, qty: 1 });
+      saveCartLocal();
+      alert("Added to cart!");
+    }
+
+    function buyNow(prodId, sku) { addToCart(prodId, sku); showView("cart"); }
+    function removeFromCart(prodId, sku) { state.cart = state.cart.filter(c => !(c.prodId === prodId && c.sku === sku)); saveCartLocal(); renderCart(); }
+    function findVariant(prodId, sku) {
+      const p = state.products.find(x => x.id === prodId);
+      if (!p) return null;
+      return { p, v: p.variants.find(x => x.sku === sku) || p.variants[0] };
+    }
+
+    let appliedCouponCode = "";
+
+    function renderCart() {
+      const box = document.getElementById("cartContent");
+      if (state.cart.length === 0) {
+        box.innerHTML = `<p>Your cart is empty. <a href="#" onclick="showView('store')" style="color:var(--accent); font-weight:700;">Start shopping</a></p>`;
+        return;
+      }
+      let subtotal = 0;
+      const rows = state.cart.map(item => {
+        const f = findVariant(item.prodId, item.sku);
+        if (!f) return "";
+        const line = f.v.price * item.qty;
+        subtotal += line;
+        return `<tr>
+          <td><strong>${f.p.name}</strong><br/><small>${f.v.label} (${f.v.sku})</small></td>
+          <td>${item.qty}</td>
+          <td>₹${line}</td>
+          <td><button class="btn btn-danger" style="padding:4px 8px; font-size:12px;" onclick="removeFromCart('${item.prodId}', '${item.sku}')">Remove</button></td>
+        </tr>`;
+      }).join("");
+
+      const activeCoupons = state.coupons.filter(c => c.active !== false);
+      const matched = activeCoupons.find(c => c.code.toUpperCase() === appliedCouponCode.toUpperCase());
+      const discount = matched ? Math.round((subtotal * Number(matched.discountPct)) / 100) : 0;
+      const finalTotal = subtotal - discount;
+
+      const chipsHtml = activeCoupons.length > 0 ? `
+        <div class="coupon-box">
+          <strong style="font-size:13px;">Available Offers (Tap to Apply):</strong>
+          <div class="coupon-chips">
+            ${activeCoupons.map(c => `<button type="button" class="coupon-chip" onclick="applyCouponQuick('${c.code}')">${c.offerName} — ${c.discountPct}% OFF (${c.code})</button>`).join("")}
+          </div>
+        </div>` : '';
+
+      box.innerHTML = `
+        <div style="overflow-x:auto;"><table><thead><tr><th>Product</th><th>Qty</th><th>Total</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+        ${chipsHtml}
+        <div style="margin-top:14px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <input type="text" id="applyCoupon" value="${appliedCouponCode}" placeholder="Enter coupon code" style="max-width:200px;" />
+          <button type="button" class="btn btn-outline" onclick="applyCouponQuick(document.getElementById('applyCoupon').value)">Apply</button>
+          <div style="margin-left:auto; text-align:right;">
+            ${discount > 0 ? `<div style="font-size:13px; color:var(--success);">Discount (${matched.code}): -₹${discount}</div>` : ''}
+            <h3>Total: ₹${finalTotal}</h3>
+          </div>
+        </div>
+
+        <div class="form-grid" style="margin-top:16px;">
+          <div class="form-group"><label>Full Name *</label><input type="text" id="ordName" value="${state.user ? state.user.name : ''}" /></div>
+          <div class="form-group"><label>Phone Number *</label><input type="tel" id="ordPhone" placeholder="10-digit mobile" /></div>
+          <div class="form-group"><label>Email (Optional)</label><input type="email" id="cEmail" placeholder="you@gmail.com" /></div>
+          <div class="form-group"><label>Pincode *</label><input type="text" id="cPincode" maxlength="6" placeholder="e.g. 811101" /></div>
+          <div class="form-group"><label>City *</label><input type="text" id="cCity" placeholder="e.g. Barbigha" /></div>
+          <div class="form-group"><label>State *</label><input type="text" id="cState" placeholder="e.g. Bihar" /></div>
+          <div class="form-group"><label>Address Line 1 *</label><input type="text" id="cAddr1" placeholder="House / Flat / Street" /></div>
+          <div class="form-group"><label>Landmark (Optional)</label><input type="text" id="cLandmark" placeholder="Near..." /></div>
+        </div>
+
+        <div class="form-group" style="margin-top:10px;">
+          <label>Payment Mode *</label>
+          <select id="cPayMode">
+            <option value="PARTIAL_50">50% Advance Online + 50% COD (Pay ₹${Math.ceil(finalTotal/2)} now)</option>
+            <option value="PREPAID">Full Online Payment (Pay ₹${finalTotal} now)</option>
+          </select>
+        </div>
+        <button class="btn btn-gold" style="width:100%; padding:13px; font-size:15px;" onclick="placeOrder(${subtotal}, ${discount})">Proceed to Pay ₹${finalTotal}</button>`;
+    }
+
+    function applyCouponQuick(code) {
+      appliedCouponCode = (code || "").trim().toUpperCase();
+      renderCart();
+    }
+
+    function placeOrder(subtotal, discount) {
+      const name = document.getElementById("ordName").value.trim();
+      const phone = document.getElementById("ordPhone").value.trim();
+      const email = (document.getElementById("cEmail")?.value || "").trim();
+      const pincode = (document.getElementById("cPincode")?.value || "").trim();
+      const city = (document.getElementById("cCity")?.value || "").trim();
+      const stateName = (document.getElementById("cState")?.value || "").trim();
+      const addr1 = (document.getElementById("cAddr1")?.value || "").trim();
+      const landmark = (document.getElementById("cLandmark")?.value || "").trim();
+      const pay = document.getElementById("cPayMode").value;
+
+      if (!name || !phone || pincode.length !== 6 || !city || !stateName || !addr1) {
+        return alert("Please fill Name, Phone, 6-digit Pincode, City, State, and Address.");
+      }
+
+      const finalTotal = subtotal - discount;
+      const advanceAmount = (pay === "PARTIAL_50") ? Math.ceil(finalTotal / 2) : finalTotal;
+      const codDueAmount = finalTotal - advanceAmount;
+      const orderId = "GC" + Date.now().toString().slice(-6);
+      const addr = [addr1, landmark ? "Near: " + landmark : "", `${city}, ${stateName} - ${pincode}`].filter(Boolean).join(", ");
+
+      const order = {
+        orderId,
+        customer: name,
+        email: email || (state.user ? state.user.email : "Guest"),
+        phone,
+        address: addr,
+        payment: pay,
+        advanceAmount,
+        codDueAmount,
+        couponUsed: appliedCouponCode || "",
+        discount,
+        total: finalTotal,
+        items: state.cart.map(i => { const f = findVariant(i.prodId, i.sku); return `${f ? f.p.name + ' [' + f.v.label + ']' : i.sku} x${i.qty}`; }).join(", "),
+        status: "Order Placed",
+        date: new Date().toLocaleDateString("en-IN"),
+        createdAt: Date.now()
+      };
+
+      const rzp = new Razorpay({
+        key: RAZORPAY_KEY_ID,
+        amount: Math.round(advanceAmount * 100),
+        currency: "INR",
+        name: "GAVINA CANDLES",
+        description: pay === "PARTIAL_50" ? `Order #${orderId} (50% Advance)` : `Order #${orderId}`,
+        prefill: { name, email: order.email !== "Guest" ? order.email : "", contact: phone },
+        theme: { color: "#3e2723" },
+        handler: async function (resp) {
+          order.paymentId = resp.razorpay_payment_id;
+          order.paymentStatus = pay === "PARTIAL_50" ? "50% Paid Online" : "Fully Paid";
+          await db.collection("orders").doc(orderId).set(order);
+          state.cart = [];
+          appliedCouponCode = "";
+          saveCartLocal();
+          alert(`Payment Successful! Order #${orderId} confirmed.`);
+          showView("orders");
+        }
+      });
+      rzp.on("payment.failed", r => alert("Payment failed: " + (r.error?.description || "Try again")));
+      rzp.open();
+    }
+
+    function renderOrders() {
+      const box = document.getElementById("ordersContent");
+      const list = state.user ? state.orders.filter(o => o.email === state.user.email) : state.orders;
+      if (list.length === 0) { box.innerHTML = `<div class="panel-box"><p>No orders yet.</p></div>`; return; }
+      box.innerHTML = list.map(o => {
+        const curIdx = STEPS.indexOf(o.status);
+        return `
+          <div class="panel-box">
+            <div style="display:flex; justify-content:space-between; flex-wrap:wrap;">
+              <strong>Order #${o.orderId || o.id} (${o.date})</strong>
+              <span style="color:var(--success); font-weight:700;">₹${o.total} • ${o.paymentStatus || o.payment}</span>
+            </div>
+            <p style="font-size:13px; color:var(--muted); margin:6px 0;">${o.items}</p>
+            <div class="tracker">${STEPS.map((s, i) => `<div class="tracker-step ${i<=curIdx?'done':''}"><div class="tracker-dot">${i<=curIdx?'✓':''}</div>${s}</div>`).join("")}</div>
+            ${o.awb ? `<div style="margin-top:10px; display:flex; justify-content:space-between; align-items:center; padding:8px 12px; background:#faf6f0; border-radius:8px;">
+              <span style="font-size:13px;"><strong>Delhivery AWB:</strong> ${o.awb}</span>
+              <a class="btn btn-dark" style="padding:5px 10px; font-size:12px;" href="https://www.delhivery.com/track/package/${o.awb}" target="_blank" rel="noopener">Track ↗</a>
+            </div>` : ''}
+          </div>`;
+      }).join("");
+    }
+
+    // ==================== AUTH & SECRET ADMIN ====================
+    function openAuthModal() { if (state.user) { if (confirm("Logout?")) auth.signOut(); return; } document.getElementById("authModal").classList.remove("hidden"); }
+    async function firebaseLogin() { try { await auth.signInWithEmailAndPassword(authEmail.value.trim(), authPass.value); closeModal("authModal"); } catch (e) { alert(e.message); } }
+    async function firebaseSignup() { try { const c = await auth.createUserWithEmailAndPassword(authEmail.value.trim(), authPass.value); await c.user.updateProfile({ displayName: authName.value.trim() || "Customer" }); closeModal("authModal"); } catch (e) { alert(e.message); } }
+
+    let tapCnt = 0, tapTmr;
+    function handleSecretTap() { tapCnt++; clearTimeout(tapTmr); if (tapCnt >= 5) { tapCnt = 0; adminPassInput.value = ""; adminLoginModal.classList.remove("hidden"); } else tapTmr = setTimeout(() => tapCnt = 0, 1500); }
+    function verifyAdminLogin() { if (adminPassInput.value.trim() === ADMIN_PASS) { closeModal("adminLoginModal"); showView("admin"); } else alert("Wrong password!"); }
+    if (new URLSearchParams(location.search).get("admin") === "1") setTimeout(() => adminLoginModal.classList.remove("hidden"), 300);
+
+    function switchAdminTab(tab, btn) {
+      ["products", "offers", "orders", "carts"].forEach(t => document.getElementById("admin-" + t).classList.toggle("hidden", t !== tab));
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+    }
+
+    // ==================== ADMIN MULTI-COUPON MANAGER ====================
+    async function addCoupon() {
+      const offerName = document.getElementById("newOfferName").value.trim();
+      const code = document.getElementById("newCouponCode").value.trim().toUpperCase();
+      const discountPct = Number(document.getElementById("newCouponPct").value);
+      const showBanner = document.getElementById("newShowBanner").checked;
+      if (!offerName || !code || discountPct <= 0) return alert("Please fill Offer Name, Code and Discount %.");
+
+      const list = state.coupons.filter(c => c.code !== code);
+      list.push({ offerName, code, discountPct, showBanner, active: true });
+      await db.collection("settings").doc("coupons").set({ list });
+      document.getElementById("newOfferName").value = "";
+      document.getElementById("newCouponCode").value = "";
+      document.getElementById("newCouponPct").value = "";
+      alert("Coupon saved!");
+    }
+
+    async function toggleCouponBanner(code) {
+      const list = state.coupons.map(c => c.code === code ? { ...c, showBanner: !c.showBanner } : c);
+      await db.collection("settings").doc("coupons").set({ list });
+    }
+
+    async function deleteCoupon(code) {
+      if (!confirm("Delete coupon " + code + "?")) return;
+      const list = state.coupons.filter(c => c.code !== code);
+      await db.collection("settings").doc("coupons").set({ list });
+    }
+
+    function renderCouponsTable() {
+      const tb = document.getElementById("couponsTableBody");
+      if (!tb) return;
+      if (state.coupons.length === 0) { tb.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--muted);">No coupons added yet. Top banner is hidden.</td></tr>`; return; }
+      tb.innerHTML = state.coupons.map(c => `
+        <tr>
+          <td><strong>${c.offerName}</strong></td>
+          <td>${c.code}</td>
+          <td>${c.discountPct}% OFF</td>
+          <td><button class="btn ${c.showBanner ? 'btn-gold' : 'btn-outline'}" style="padding:4px 10px; font-size:12px;" onclick="toggleCouponBanner('${c.code}')">${c.showBanner ? 'ON' : 'OFF'}</button></td>
+          <td><button class="btn btn-danger" style="padding:4px 8px; font-size:12px;" onclick="deleteCoupon('${c.code}')">Delete</button></td>
+        </tr>`).join("");
+    }
+
+    // ==================== ADMIN PRODUCTS (3-STEP + EDIT + DELETE) ====================
+    function showCatalogStep(step) {
+      [1, 2, 3].forEach(n => {
+        document.getElementById("catalogStep" + n).style.display = (n === step) ? "block" : "none";
+        document.getElementById("tabStep" + n).className = (n === step) ? "btn btn-dark" : "btn btn-outline";
+      });
+    }
+
+    function previewProductImages(e) {
+      Array.from(e.target.files).forEach(file => {
+        if (uploadedImgUrls.length >= 6) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          const img = new Image();
+          img.onload = () => {
+            const c = document.createElement("canvas");
+            const max = 800; let w = img.width, h = img.height;
+            if (w > max || h > max) { if (w > h) { h = Math.round(h * max / w); w = max; } else { w = Math.round(w * max / h); h = max; } }
+            c.width = w; c.height = h; c.getContext("2d").drawImage(img, 0, 0, w, h);
+            uploadedImgUrls.push(c.toDataURL("image/jpeg", 0.65));
+            renderImagePreviews();
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+      e.target.value = "";
+    }
+
+    function renderImagePreviews() {
+      document.getElementById("imgPreview").innerHTML = uploadedImgUrls.map((src, i) => `
+        <div style="border:2px solid ${i===0?'#15803d':'#ddd'}; border-radius:8px; padding:4px; background:#fff; text-align:center;">
+          <img src="${src}" style="width:68px; height:68px; object-fit:cover; border-radius:4px; display:block;" />
+          <div style="display:flex; gap:3px; justify-content:center; margin-top:4px;">
+            <button type="button" onclick="moveImg(${i},-1)">←</button>
+            <button type="button" onclick="moveImg(${i},1)">→</button>
+            <button type="button" style="color:#b91c1c;" onclick="uploadedImgUrls.splice(${i},1); renderImagePreviews();">✕</button>
+          </div>
+        </div>`).join("");
+    }
+
+    function moveImg(i, d) { const t = i + d; if (t < 0 || t >= uploadedImgUrls.length) return; [uploadedImgUrls[i], uploadedImgUrls[t]] = [uploadedImgUrls[t], uploadedImgUrls[i]]; renderImagePreviews(); }
+
+    function addMeeshoVariantRow(v = {}) {
+      const id = "vr_" + Date.now() + "_" + Math.floor(Math.random() * 999);
+      document.getElementById("variantRows").insertAdjacentHTML("beforeend", `
+        <div id="${id}" style="display:grid; grid-template-columns:1.2fr 1.2fr 0.9fr 0.9fr 0.8fr auto; gap:8px; margin-bottom:8px;">
+          <input type="text" class="v-sku" placeholder="Child SKU" value="${v.sku||''}" />
+          <input type="text" class="v-label" placeholder="Pack / Color" value="${v.label||''}" />
+          <input type="number" class="v-mrp" placeholder="MRP ₹" value="${v.mrp||''}" />
+          <input type="number" class="v-price" placeholder="Price ₹" value="${v.price||''}" />
+          <input type="number" class="v-stock" placeholder="Stock" value="${v.stock||''}" />
+          <button type="button" class="btn btn-danger" onclick="document.getElementById('${id}').remove()">✕</button>
+        </div>`);
+    }
+
+    async function saveMeeshoProduct() {
+      const sku = pSku.value.trim(), name = pName.value.trim();
+      const mrp = Number(pMrp.value) || 0, price = Number(pPrice.value) || 0, stock = Number(pStock.value) || 0;
+      if (!sku || !name) { alert("Enter SKU and Name"); return showCatalogStep(1); }
+      let variants = Array.from(document.querySelectorAll("#variantRows > div")).map(r => ({
+        sku: r.querySelector(".v-sku").value.trim() || sku,
+        label: r.querySelector(".v-label").value.trim() || "Standard",
+        mrp: Number(r.querySelector(".v-mrp").value) || mrp || price,
+        price: Number(r.querySelector(".v-price").value) || price,
+        stock: Number(r.querySelector(".v-stock").value) || 0
+      })).filter(v => v.price > 0);
+      if (variants.length === 0) {
+        if (price <= 0) { alert("Enter Selling Price"); return showCatalogStep(2); }
+        variants = [{ sku, label: pNetQty.value.trim() || "Standard", mrp: mrp || price, price, stock }];
+      }
+      await db.collection("products").doc(sku).set({
+        sku, parentSku: sku, name, category: pCat.value.trim(), color: pColor.value.trim(),
+        material: pMaterial.value.trim(), dimensions: pDim.value.trim(), weight: pWeight.value.trim(),
+        netQty: pNetQty.value.trim(), amazonUrl: pAmazonUrl.value.trim(), flipkartUrl: pFlipkartUrl.value.trim(),
+        meeshoUrl: pMeeshoUrl.value.trim(), jiomartUrl: pJiomartUrl.value.trim(), description: pDesc.value.trim(),
+        images: uploadedImgUrls.slice(0, 6), variants, updatedAt: Date.now()
+      });
+      alert("Product saved & live!");
+      showCatalogStep(1);
+    }
+
+    function editProduct(id) {
+      const p = state.products.find(x => x.id === id);
+      if (!p) return;
+      pSku.value = p.parentSku || p.sku || ""; pName.value = p.name || ""; pCat.value = p.category || "";
+      pColor.value = p.color || ""; pMaterial.value = p.material || ""; pDim.value = p.dimensions || "";
+      pWeight.value = p.weight || ""; pNetQty.value = p.netQty || "";
+      pAmazonUrl.value = p.amazonUrl || ""; pFlipkartUrl.value = p.flipkartUrl || "";
+      pMeeshoUrl.value = p.meeshoUrl || ""; pJiomartUrl.value = p.jiomartUrl || "";
+      pDesc.value = p.description || p.desc || "";
+      uploadedImgUrls = Array.isArray(p.images) ? [...p.images] : [];
+      renderImagePreviews();
+      const v0 = (p.variants && p.variants[0]) || {};
+      pMrp.value = v0.mrp || ""; pPrice.value = v0.price || ""; pStock.value = v0.stock || "";
+      document.getElementById("variantRows").innerHTML = "";
+      (p.variants || []).forEach(v => addMeeshoVariantRow(v));
+      showCatalogStep(1);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    async function deleteProduct(id) { if (confirm("Delete product?")) await db.collection("products").doc(id).delete(); }
+
+    function renderAdminProducts() {
+      document.getElementById("adminProductsTable").innerHTML = state.products.map(p => `
+        <tr>
+          <td><img src="${(p.images && p.images[0]) || ''}" style="width:46px; height:46px; object-fit:cover; border-radius:6px;" /></td>
+          <td><strong>${p.name}</strong><br/><small>${p.parentSku}</small></td>
+          <td>${(p.variants || []).map(v => `${v.label} — ₹${v.price}`).join("<br/>")}</td>
+          <td>${(p.images || []).length}</td>
+          <td>
+            <button class="btn btn-outline" style="padding:4px 8px; font-size:12px;" onclick="editProduct('${p.id}')">Edit</button>
+            <button class="btn btn-danger" style="padding:4px 8px; font-size:12px;" onclick="deleteProduct('${p.id}')">Delete</button>
+          </td>
+        </tr>`).join("");
+    }
+
+    function renderAdminOrders() {
+      const box = document.getElementById("adminOrdersList");
+      if (state.orders.length === 0) { box.innerHTML = "<p>No orders yet.</p>"; return; }
+      box.innerHTML = `<table><thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>AWB</th><th>Status</th></tr></thead><tbody>` +
+        state.orders.map(o => `
+          <tr>
+            <td>#${o.orderId || o.id}</td>
+            <td>${o.customer}<br/><small>${o.phone}</small></td>
+            <td>${o.items}</td>
+            <td>₹${o.total}<br/><small>${o.paymentStatus || o.payment}</small></td>
+            <td><input type="text" id="awb_${o.id}" value="${o.awb||''}" placeholder="AWB" style="width:110px; padding:4px;" /> <button class="btn btn-gold" style="padding:4px 7px; font-size:11px;" onclick="db.collection('orders').doc('${o.id}').update({awb:document.getElementById('awb_${o.id}').value.trim()}); alert('Saved!')">Save</button></td>
+            <td><select onchange="db.collection('orders').doc('${o.id}').update({status:this.value})">${STEPS.map(s=>`<option value="${s}" ${o.status===s?'selected':''}>${s}</option>`).join("")}</select></td>
+          </tr>`).join("") + `</tbody></table>`;
+    }
+
+    async function loadAdminCarts() {
+      const snap = await db.collection("carts").get();
+      const box = document.getElementById("adminCartsList");
+      if (snap.empty) { box.innerHTML = "<p>No active carts yet.</p>"; return; }
+      box.innerHTML = `<table><thead><tr><th>Customer</th><th>Items</th></tr></thead><tbody>` +
+        snap.docs.map(d => `<tr><td>${d.data().customer}</td><td>${(d.data().items||[]).map(i=>`${i.sku} x${i.qty}`).join(", ")}</td></tr>`).join("") + `</tbody></table>`;
+    }
+
+    document.getElementById("cartCount").innerText = state.cart.reduce((s, i) => s + i.qty, 0);
+  </script>
+</body>
+</html>
