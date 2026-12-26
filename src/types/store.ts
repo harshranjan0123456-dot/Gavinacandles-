@@ -76,6 +76,12 @@ export interface OrderRecord {
   orderItems?: OrderLineItem[];
   status: string;
   awb?: string;
+  cancelledAt?: number;
+  cancelledBy?: 'customer' | 'admin';
+  cancelReason?: string;
+  refundStatus?: 'Pending' | 'Refunded' | 'Not Required';
+  refundedAt?: number;
+  updatedAt?: number;
   date: string;
   createdAt: number;
 }

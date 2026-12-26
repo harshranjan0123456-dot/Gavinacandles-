@@ -65,12 +65,12 @@ export default function Header({
       )}
 
       <header className="border-b border-[#e4ddd3] bg-[#faf8f5]/95">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 lg:gap-8 px-4 sm:px-6 lg:px-8">
           {/* Zone 1: Single-line brand wordmark */}
           <button
             type="button"
             onClick={() => handleNav(() => onNavigate('store'))}
-            className="font-display text-2xl font-semibold tracking-[0.06em] text-[#1f1a17] whitespace-nowrap shrink-0 cursor-pointer"
+            className="font-display text-xl lg:text-2xl font-semibold tracking-[0.06em] text-[#1f1a17] whitespace-nowrap shrink-0 cursor-pointer"
           >
             Gavina Candles
           </button>
@@ -78,7 +78,7 @@ export default function Header({
           {/* Zone 2: Clean single-line text navigation links */}
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-[#6b6058]"
+            className="hidden md:flex items-center gap-4 lg:gap-7 text-sm font-medium text-[#6b6058] min-w-0"
           >
             <button
               type="button"
@@ -108,7 +108,7 @@ export default function Header({
             <button
               type="button"
               onClick={onOpenAuth}
-              className="whitespace-nowrap shrink-0 transition-colors hover:text-[#1f1a17] max-w-[140px] truncate"
+              className="whitespace-nowrap shrink-0 transition-colors hover:text-[#1f1a17] max-w-[96px] lg:max-w-[140px] truncate"
             >
               {user ? user.name.split(' ')[0] : 'Account'}
             </button>

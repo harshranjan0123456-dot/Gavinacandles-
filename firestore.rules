@@ -33,7 +33,16 @@ service cloud.firestore {
       allow create: if request.resource.data.keys().hasAll(['orderId', 'customer', 'phone', 'total', 'items', 'status']);
       allow get: if true;
       allow list: if isAdmin() || (isSignedIn() && resource.data.email == request.auth.token.email);
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        resource.data.status in ['Order Placed', 'Packed']
+        && request.resource.data.status == 'Cancelled'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt', 'cancelledBy', 'cancelReason', 'refundStatus', 'updatedAt'])
+        && request.resource.data.cancelledBy == 'customer'
+        && request.resource.data.refundStatus in ['Pending', 'Not Required']
+        && request.resource.data.cancelReason is string
+        && request.resource.data.cancelReason.size() <= 300
+      );
+      allow delete: if isAdmin();
     }
 
     // Private shopping carts: owner or admin only

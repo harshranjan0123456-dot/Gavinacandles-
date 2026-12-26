@@ -1,11 +1,61 @@
 import { useEffect, useState } from 'react';
-import { collection, doc, getDoc, getDocs, query as fsQuery, where } from 'firebase/firestore';
-import { Check, ExternalLink, Package, Search, Star } from 'lucide-react';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query as fsQuery,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import {
+  AlertCircle,
+  Ban,
+  Check,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  Loader2,
+  Package,
+  Search,
+  Star,
+  X,
+} from 'lucide-react';
 import { db } from '../lib/firebase';
 import { resolveOrderProductsForReview } from '../lib/reviewMedia';
 import type { OrderRecord, Product, ProductReview, StoreUser } from '../types/store';
 import { ORDER_STEPS } from '../types/store';
 import ReviewModal, { type ReviewTargetProduct } from './ReviewModal';
+
+const CANCEL_REASONS = [
+  'Changed my mind',
+  'Ordered by mistake',
+  'Wrong address or phone number',
+  'Want to order a different candle',
+  'Other',
+];
+
+const REFUND_POLICY_TEXT =
+  'Orders can be cancelled before shipping. Refunds are processed back to the original payment method within 5–7 business days.';
+
+function isCustomerCancellable(status: string): boolean {
+  return status === 'Order Placed' || status === 'Packed';
+}
+
+function formatDateTime(ts?: number): string {
+  if (!ts) return '';
+  try {
+    return new Date(ts).toLocaleString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return '';
+  }
+}
 
 interface OrdersViewProps {
   orders: OrderRecord[];
@@ -35,6 +85,20 @@ export default function OrdersView({
     existingReview?: ProductReview;
   } | null>(null);
   const [localSavedReviews, setLocalSavedReviews] = useState<Record<string, ProductReview>>({});
+  const [cancelTarget, setCancelTarget] = useState<OrderRecord | null>(null);
+  const [cancelReason, setCancelReason] = useState(CANCEL_REASONS[0]);
+  const [cancelNote, setCancelNote] = useState('');
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState('');
+
+  useEffect(() => {
+    if (!cancelTarget) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !cancelling) setCancelTarget(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [cancelTarget, cancelling]);
 
   // Privacy-safe loading: fetch only signed-in user's own orders + exact IDs placed on this device
   useEffect(() => {
@@ -108,6 +172,68 @@ export default function OrdersView({
       // Ignore unauthorized lookups
     } finally {
       setSearching(false);
+    }
+  };
+
+  const openCancelModal = (order: OrderRecord) => {
+    setCancelTarget(order);
+    setCancelReason(CANCEL_REASONS[0]);
+    setCancelNote('');
+    setCancelError('');
+  };
+
+  const handleConfirmCancel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelTarget) return;
+    const orderDocId = cancelTarget.id || cancelTarget.orderId;
+    const finalReason =
+      cancelReason === 'Other'
+        ? cancelNote.trim() || 'Customer requested cancellation'
+        : cancelNote.trim()
+          ? `${cancelReason} — ${cancelNote.trim()}`
+          : cancelReason;
+    const refundableAmt =
+      typeof cancelTarget.advanceAmount === 'number' && Number.isFinite(cancelTarget.advanceAmount)
+        ? cancelTarget.advanceAmount
+        : Number(cancelTarget.total) || 0;
+    const now = Date.now();
+    const patch = {
+      status: 'Cancelled',
+      cancelledAt: now,
+      cancelledBy: 'customer' as const,
+      cancelReason: finalReason.slice(0, 280),
+      refundStatus: (refundableAmt > 0 ? 'Pending' : 'Not Required') as
+        | 'Pending'
+        | 'Not Required',
+      updatedAt: now,
+    };
+
+    setCancelling(true);
+    setCancelError('');
+    try {
+      await updateDoc(doc(db, 'orders', orderDocId), patch);
+      setFetchedOrders((prev) =>
+        prev.map((o) => (o.id === cancelTarget.id ? { ...o, ...patch } : o)),
+      );
+      setCancelTarget(null);
+      onNotify(
+        'Order cancelled. Refunds are processed back to the original payment method within 5–7 business days.',
+        'success',
+      );
+    } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      if (code === 'permission-denied') {
+        setCancelError(
+          'Unable to cancel this order online. It may have already shipped, or please ensure the latest Firestore rules are published.',
+        );
+      } else {
+        setCancelError('Could not cancel your order right now. Please try again.');
+      }
+    } finally {
+      setCancelling(false);
     }
   };
 
@@ -231,57 +357,120 @@ export default function OrdersView({
 
                 <p className="mt-3 text-sm text-[#4f4640]">{o.items}</p>
 
-                {/* 5-step horizontal progress tracker */}
-                <div className="mt-6 grid grid-cols-5 gap-1">
-                  {ORDER_STEPS.map((step, i) => {
-                    const done = i <= curIdx;
-                    return (
-                      <div key={step} className="flex flex-col items-center text-center">
-                        <div className="relative flex w-full items-center justify-center">
-                          {i > 0 && (
-                            <span
-                              className={`absolute right-1/2 top-1/2 h-[2px] w-full -translate-y-1/2 ${
-                                i <= curIdx ? 'bg-[#2e6b3e]' : 'bg-[#e4ddd3]'
-                              }`}
-                            />
-                          )}
-                          <span
-                            className={`relative z-10 flex h-6 w-6 items-center justify-center rounded-full border text-[11px] font-semibold ${
-                              done
-                                ? 'border-[#2e6b3e] bg-[#2e6b3e] text-white'
-                                : 'border-[#d5cbc0] bg-white text-[#8d8278]'
-                            }`}
-                          >
-                            {done ? <Check className="h-3.5 w-3.5" /> : i + 1}
-                          </span>
-                        </div>
-                        <span
-                          className={`mt-2 text-[10px] sm:text-xs font-medium leading-tight ${
-                            done ? 'text-[#1f1a17]' : 'text-[#8d8278]'
-                          }`}
-                        >
-                          {step}
+                {o.status === 'Cancelled' ? (
+                  <div className="mt-5 rounded-xl border border-red-200 bg-red-50/70 p-4 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-red-800">
+                        <Ban className="h-4 w-4" />
+                        Order Cancelled
+                      </span>
+                      {o.refundStatus === 'Refunded' ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#2e6b3e]">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Refund Completed
+                          {o.advanceAmount > 0 ? ` (₹${o.advanceAmount})` : ''}
                         </span>
-                      </div>
-                    );
-                  })}
-                </div>
+                      ) : o.refundStatus === 'Not Required' ? (
+                        <span className="text-xs font-medium text-[#6b6058]">
+                          No refund required
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#9c722c]">
+                          <Clock className="h-3.5 w-3.5" />
+                          Refund Pending
+                          {o.advanceAmount > 0 ? ` (₹${o.advanceAmount})` : ''}
+                        </span>
+                      )}
+                    </div>
 
-                {o.awb && (
-                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#faf8f5] border border-[#e4ddd3] px-4 py-3 text-sm">
-                    <span className="text-[#1f1a17] tabular-nums">
-                      <strong>Delhivery AWB:</strong> {o.awb}
-                    </span>
-                    <a
-                      href={`https://www.delhivery.com/track/package/${o.awb}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#1f1a17] px-3.5 py-1.5 text-xs font-medium text-[#faf8f5] hover:bg-[#352d27]"
-                    >
-                      Track Parcel
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
+                    <p className="text-xs text-[#4f4640]">
+                      Cancelled {o.cancelledBy === 'admin' ? 'by seller' : 'by you'}
+                      {o.cancelledAt ? ` on ${formatDateTime(o.cancelledAt)}` : ''}
+                      {o.cancelReason ? ` · Reason: ${o.cancelReason}` : ''}
+                    </p>
+
+                    <p className="text-xs leading-relaxed text-red-900/90 border-t border-red-200/70 pt-2">
+                      {REFUND_POLICY_TEXT}
+                    </p>
+
+                    {o.paymentId && (
+                      <p className="text-[11px] text-[#6b6058] tabular-nums">
+                        Payment Reference: {o.paymentId}
+                      </p>
+                    )}
                   </div>
+                ) : (
+                  <>
+                    {/* 5-step horizontal progress tracker */}
+                    <div className="mt-6 grid grid-cols-5 gap-1">
+                      {ORDER_STEPS.map((step, i) => {
+                        const done = i <= curIdx;
+                        return (
+                          <div key={step} className="flex flex-col items-center text-center">
+                            <div className="relative flex w-full items-center justify-center">
+                              {i > 0 && (
+                                <span
+                                  className={`absolute right-1/2 top-1/2 h-[2px] w-full -translate-y-1/2 ${
+                                    i <= curIdx ? 'bg-[#2e6b3e]' : 'bg-[#e4ddd3]'
+                                  }`}
+                                />
+                              )}
+                              <span
+                                className={`relative z-10 flex h-6 w-6 items-center justify-center rounded-full border text-[11px] font-semibold ${
+                                  done
+                                    ? 'border-[#2e6b3e] bg-[#2e6b3e] text-white'
+                                    : 'border-[#d5cbc0] bg-white text-[#8d8278]'
+                                }`}
+                              >
+                                {done ? <Check className="h-3.5 w-3.5" /> : i + 1}
+                              </span>
+                            </div>
+                            <span
+                              className={`mt-2 text-[10px] sm:text-xs font-medium leading-tight ${
+                                done ? 'text-[#1f1a17]' : 'text-[#8d8278]'
+                              }`}
+                            >
+                              {step}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {o.awb && (
+                      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#faf8f5] border border-[#e4ddd3] px-4 py-3 text-sm">
+                        <span className="text-[#1f1a17] tabular-nums">
+                          <strong>Delhivery AWB:</strong> {o.awb}
+                        </span>
+                        <a
+                          href={`https://www.delhivery.com/track/package/${o.awb}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#1f1a17] px-3.5 py-1.5 text-xs font-medium text-[#faf8f5] hover:bg-[#352d27]"
+                        >
+                          Track Parcel
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
+                    )}
+
+                    {/* Customer Cancel Option (strictly before shipping) */}
+                    {isCustomerCancellable(o.status) && (
+                      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#e4ddd3] pt-4">
+                        <p className="text-[11px] text-[#6b6058] leading-snug max-w-md">
+                          {REFUND_POLICY_TEXT}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => openCancelModal(o)}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 transition-colors"
+                        >
+                          <Ban className="h-3.5 w-3.5" />
+                          Cancel Order
+                        </button>
+                      </div>
+                    )}
+                  </>
                 )}
 
                 {/* Rate & Review prompt when order is Delivered */}
@@ -385,6 +574,128 @@ export default function OrdersView({
           }
           onNotify={onNotify}
         />
+      )}
+
+      {/* Customer Order Cancellation Confirmation Modal */}
+      {cancelTarget && (
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-[#14110f]/70 p-4 animate-fade-in"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Cancel order ${cancelTarget.orderId || cancelTarget.id}`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !cancelling) setCancelTarget(null);
+          }}
+        >
+          <form
+            onSubmit={handleConfirmCancel}
+            className="relative w-full max-w-md rounded-2xl border border-[#e4ddd3] bg-[#faf8f5] p-6 shadow-2xl space-y-4"
+          >
+            <button
+              type="button"
+              disabled={cancelling}
+              onClick={() => setCancelTarget(null)}
+              aria-label="Close cancel dialog"
+              className="absolute right-4 top-4 rounded-full p-1 text-[#6b6058] hover:bg-[#f2ede6] disabled:opacity-50"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-red-700">
+                Cancel Order
+              </p>
+              <h2 className="mt-1 font-display text-2xl font-semibold text-[#1f1a17] tabular-nums">
+                Order #{cancelTarget.orderId || cancelTarget.id}
+              </h2>
+              <p className="mt-1 text-xs text-[#6b6058] line-clamp-2">{cancelTarget.items}</p>
+            </div>
+
+            {/* Refund Policy Notice (exact wording requested) */}
+            <div className="flex items-start gap-2.5 rounded-xl border border-amber-300/70 bg-amber-50 p-3.5 text-xs leading-relaxed text-[#4f3d1d]">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#b6893a]" />
+              <div>
+                <p className="font-semibold text-[#1f1a17]">{REFUND_POLICY_TEXT}</p>
+                {Number(cancelTarget.advanceAmount) > 0 && (
+                  <p className="mt-1 tabular-nums">
+                    Amount paid online to be refunded:{' '}
+                    <strong>₹{cancelTarget.advanceAmount}</strong>
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="cust-cancel-reason"
+                className="block text-xs font-semibold text-[#1f1a17] mb-1.5"
+              >
+                Reason for cancellation
+              </label>
+              <select
+                id="cust-cancel-reason"
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                className="w-full rounded-lg border border-[#e4ddd3] bg-white px-3 py-2.5 text-sm focus:border-[#b6893a] focus:outline-none"
+              >
+                {CANCEL_REASONS.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="cust-cancel-note"
+                className="block text-xs font-medium text-[#6b6058] mb-1"
+              >
+                Additional details (optional)
+              </label>
+              <textarea
+                id="cust-cancel-note"
+                rows={2}
+                maxLength={220}
+                value={cancelNote}
+                onChange={(e) => setCancelNote(e.target.value)}
+                placeholder="Tell us anything helpful..."
+                className="w-full rounded-lg border border-[#e4ddd3] bg-white px-3 py-2 text-sm focus:border-[#b6893a] focus:outline-none"
+              />
+            </div>
+
+            {cancelError && (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                {cancelError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2.5 border-t border-[#e4ddd3] pt-3">
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={() => setCancelTarget(null)}
+                className="rounded-lg border border-[#e4ddd3] px-4 py-2.5 text-xs font-medium text-[#1f1a17] hover:bg-[#f2ede6] disabled:opacity-50"
+              >
+                Keep Order
+              </button>
+              <button
+                type="submit"
+                disabled={cancelling}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-red-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-60 transition-colors"
+              >
+                {cancelling ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Cancelling...</span>
+                  </>
+                ) : (
+                  <span>Confirm Cancellation</span>
+                )}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );

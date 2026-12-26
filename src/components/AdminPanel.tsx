@@ -10,16 +10,23 @@ import {
 import {
   ArrowLeft,
   ArrowRight,
+  Ban,
   Box,
+  CheckCircle2,
+  Clock,
+  Copy,
+  ExternalLink,
   Image as ImageIcon,
   ImagePlus,
   LogOut,
+  MessageCircle,
   Pencil,
   Pin,
   Plus,
   RotateCcw,
   Star,
   Trash2,
+  X,
 } from 'lucide-react';
 import { db } from '../lib/firebase';
 import { CANDLE_3D_PRESETS, inferPresetFromProduct } from '../data/showcase';
@@ -47,7 +54,63 @@ interface AdminPanelProps {
   onNotify: (msg: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
-type AdminTab = 'hero' | 'converter' | 'products' | 'offers' | 'orders' | 'reviews' | 'carts';
+type AdminTab =
+  | 'hero'
+  | 'converter'
+  | 'products'
+  | 'offers'
+  | 'orders'
+  | 'delivered'
+  | 'cancelled'
+  | 'reviews'
+  | 'carts';
+
+const ADMIN_CANCEL_REASONS = [
+  'Delivery not serviceable at this pincode',
+  'Product out of stock',
+  'Customer requested cancellation',
+  'Duplicate or invalid order',
+  'Other',
+];
+
+function formatAdminDateTime(ts?: number): string {
+  if (!ts) return '—';
+  try {
+    return new Date(ts).toLocaleString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return '—';
+  }
+}
+
+function getRefundableAmount(order: OrderRecord): number {
+  if (typeof order.advanceAmount === 'number' && Number.isFinite(order.advanceAmount)) {
+    return Math.max(0, order.advanceAmount);
+  }
+  return Math.max(0, Number(order.total) || 0);
+}
+
+function buildCancelWhatsAppUrl(order: OrderRecord): string | null {
+  const digits = (order.phone || '').replace(/\D/g, '').slice(-10);
+  if (digits.length !== 10) return null;
+  const id = order.orderId || order.id;
+  const amt = getRefundableAmount(order);
+  const statusLine =
+    order.refundStatus === 'Refunded'
+      ? `Your refund of ₹${amt} has been processed and should reflect within 5–7 business days.`
+      : amt > 0
+        ? `Your refund of ₹${amt} will be processed back to the original payment method within 5–7 business days.`
+        : 'Please reach out if you have any questions.';
+  const text = `Hi ${order.customer || 'Customer'}, update regarding your GAVINA CANDLES order #${id}: your order has been cancelled${
+    order.cancelReason ? ` (${order.cancelReason})` : ''
+  }. ${statusLine}`;
+  return `https://wa.me/91${digits}?text=${encodeURIComponent(text)}`;
+}
 
 async function compressImageFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -134,9 +197,13 @@ export default function AdminPanel({
   const [couponPct, setCouponPct] = useState('');
   const [showBanner, setShowBanner] = useState(true);
 
-  // Orders AWB edits
+  // Orders AWB edits & cancellation/refunds
   const [awbDrafts, setAwbDrafts] = useState<Record<string, string>>({});
   const [savingOrderId, setSavingOrderId] = useState<string | null>(null);
+  const [cancelModalOrder, setCancelModalOrder] = useState<OrderRecord | null>(null);
+  const [adminCancelReason, setAdminCancelReason] = useState(ADMIN_CANCEL_REASONS[0]);
+  const [adminCancelNote, setAdminCancelNote] = useState('');
+  const [cancelFilter, setCancelFilter] = useState<'all' | 'pending' | 'refunded'>('all');
 
   // Customer carts & review deletion
   const [carts, setCarts] = useState<CustomerCartRecord[]>([]);
@@ -159,8 +226,51 @@ export default function AdminPanel({
       });
   }, [tab, onNotify]);
 
-  // Analytics summary
-  const totalRevenue = orders.reduce((s, o) => s + (Number(o.total) || 0), 0);
+  // Derived order partitions & analytics summary
+  const activeOrders = orders.filter((o) => o.status !== 'Cancelled' && o.status !== 'Delivered');
+  const deliveredOrders = orders
+    .filter((o) => o.status === 'Delivered')
+    .sort(
+      (a, b) =>
+        (Number((b as OrderRecord & { deliveredAt?: number }).deliveredAt) ||
+          b.updatedAt ||
+          b.createdAt ||
+          0) -
+        (Number((a as OrderRecord & { deliveredAt?: number }).deliveredAt) ||
+          a.updatedAt ||
+          a.createdAt ||
+          0),
+    );
+  const deliveredRevenue = deliveredOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
+  const cancelledOrders = orders
+    .filter((o) => o.status === 'Cancelled')
+    .sort((a, b) => (b.cancelledAt || b.updatedAt || b.createdAt || 0) - (a.cancelledAt || a.updatedAt || a.createdAt || 0));
+  const pendingRefundOrders = cancelledOrders.filter(
+    (o) => o.refundStatus !== 'Refunded' && o.refundStatus !== 'Not Required',
+  );
+  const refundedOrders = cancelledOrders.filter((o) => o.refundStatus === 'Refunded');
+  const pendingRefundAmount = pendingRefundOrders.reduce(
+    (s, o) => s + getRefundableAmount(o),
+    0,
+  );
+  const refundedAmount = refundedOrders.reduce(
+    (s, o) => s + getRefundableAmount(o),
+    0,
+  );
+  const totalRevenue = orders
+    .filter((o) => o.status !== 'Cancelled')
+    .reduce((s, o) => s + (Number(o.total) || 0), 0);
+
+  useEffect(() => {
+    if (!cancelModalOrder) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && savingOrderId !== cancelModalOrder.id) {
+        setCancelModalOrder(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [cancelModalOrder, savingOrderId]);
   const lowStockCount = products.reduce(
     (s, p) =>
       s + (p.variants || []).filter((v) => typeof v.stock === 'number' && v.stock <= 5).length,
@@ -460,13 +570,94 @@ export default function AdminPanel({
 
   const handleStatusChange = async (orderId: string, status: string) => {
     setSavingOrderId(orderId);
+    const now = Date.now();
     try {
-      await updateDoc(doc(db, 'orders', orderId), { status, updatedAt: Date.now() });
-      onNotify(`Order status updated to ${status}.`, 'success');
+      const payload: Record<string, unknown> = { status, updatedAt: now };
+      if (status === 'Delivered') {
+        payload.deliveredAt = now;
+      }
+      await updateDoc(doc(db, 'orders', orderId), payload);
+      if (status === 'Delivered') {
+        onNotify('Order marked Delivered & moved to the Delivered tab.', 'success');
+      } else {
+        onNotify(`Order status updated to ${status}.`, 'success');
+      }
     } catch (err) {
       onNotify(formatOrderWriteError(err, 'Could not update order status.'), 'error');
     } finally {
       setSavingOrderId(null);
+    }
+  };
+
+  const openAdminCancelModal = (order: OrderRecord) => {
+    setCancelModalOrder(order);
+    setAdminCancelReason(ADMIN_CANCEL_REASONS[0]);
+    setAdminCancelNote('');
+  };
+
+  const handleConfirmAdminCancel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelModalOrder) return;
+    const orderId = cancelModalOrder.id;
+    const finalReason =
+      adminCancelReason === 'Other'
+        ? adminCancelNote.trim() || 'Cancelled by seller'
+        : adminCancelNote.trim()
+          ? `${adminCancelReason} — ${adminCancelNote.trim()}`
+          : adminCancelReason;
+    const refundableAmt = getRefundableAmount(cancelModalOrder);
+    setSavingOrderId(orderId);
+    try {
+      await updateDoc(doc(db, 'orders', orderId), {
+        status: 'Cancelled',
+        cancelledAt: Date.now(),
+        cancelledBy: 'admin',
+        cancelReason: finalReason.slice(0, 280),
+        refundStatus: refundableAmt > 0 ? 'Pending' : 'Not Required',
+        updatedAt: Date.now(),
+      });
+      setCancelModalOrder(null);
+      onNotify(
+        `Order #${cancelModalOrder.orderId || orderId} cancelled & moved to Cancelled Orders.`,
+        'success',
+      );
+    } catch (err) {
+      onNotify(formatOrderWriteError(err, 'Could not cancel order.'), 'error');
+    } finally {
+      setSavingOrderId(null);
+    }
+  };
+
+  const handleSetRefundStatus = async (
+    order: OrderRecord,
+    nextStatus: 'Pending' | 'Refunded',
+  ) => {
+    setSavingOrderId(order.id);
+    try {
+      await updateDoc(doc(db, 'orders', order.id), {
+        refundStatus: nextStatus,
+        refundedAt: nextStatus === 'Refunded' ? Date.now() : 0,
+        updatedAt: Date.now(),
+      });
+      onNotify(
+        nextStatus === 'Refunded'
+          ? `Refund marked complete for #${order.orderId || order.id}.`
+          : `Refund set back to Pending for #${order.orderId || order.id}.`,
+        'success',
+      );
+    } catch (err) {
+      onNotify(formatOrderWriteError(err, 'Could not update refund status.'), 'error');
+    } finally {
+      setSavingOrderId(null);
+    }
+  };
+
+  const handleCopyText = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      onNotify(`${label} copied.`, 'success');
+    } catch {
+      onNotify(`Could not copy ${label}.`, 'error');
     }
   };
 
@@ -584,8 +775,10 @@ export default function AdminPanel({
           </p>
         </div>
         <div className="rounded-xl border border-[#e4ddd3] bg-white p-4">
-          <p className="text-xs text-[#6b6058]">Total Orders</p>
-          <p className="mt-1 text-2xl font-semibold text-[#1f1a17] tabular-nums">{orders.length}</p>
+          <p className="text-xs text-[#6b6058]">Active Orders</p>
+          <p className="mt-1 text-2xl font-semibold text-[#1f1a17] tabular-nums">
+            {activeOrders.length}
+          </p>
         </div>
         <div className="rounded-xl border border-[#e4ddd3] bg-white p-4">
           <p className="text-xs text-[#6b6058]">Live Products</p>
@@ -605,7 +798,15 @@ export default function AdminPanel({
             { id: 'converter', label: '3D Converter' },
             { id: 'products', label: 'Products & Variants' },
             { id: 'offers', label: 'Coupons & Banner' },
-            { id: 'orders', label: 'Orders & Tracking' },
+            { id: 'orders', label: `Orders (${activeOrders.length})` },
+            { id: 'delivered', label: `Delivered (${deliveredOrders.length})` },
+            {
+              id: 'cancelled',
+              label:
+                pendingRefundOrders.length > 0
+                  ? `Cancelled (${cancelledOrders.length} · ${pendingRefundOrders.length} pending)`
+                  : `Cancelled (${cancelledOrders.length})`,
+            },
             { id: 'reviews', label: `Reviews (${reviews.length})` },
             { id: 'carts', label: 'Customer Carts' },
           ] as { id: AdminTab; label: string }[]
@@ -1583,7 +1784,7 @@ export default function AdminPanel({
         </div>
       )}
 
-      {/* TAB 3: ORDERS */}
+      {/* TAB 3: ACTIVE ORDERS */}
       {tab === 'orders' && (
         <div className="mt-6 rounded-xl border border-[#e4ddd3] bg-white overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -1595,19 +1796,23 @@ export default function AdminPanel({
                 <th className="px-4 py-3">Total</th>
                 <th className="px-4 py-3">Delhivery AWB</th>
                 <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#e4ddd3]">
-              {orders.length === 0 ? (
+              {activeOrders.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-sm text-[#6b6058]">
-                    No orders yet.
+                  <td colSpan={7} className="px-4 py-8 text-center text-sm text-[#6b6058]">
+                    No active orders right now.
                   </td>
                 </tr>
               ) : (
-                orders.map((o) => (
+                activeOrders.map((o) => (
                   <tr key={o.id}>
-                    <td className="px-4 py-3 font-medium tabular-nums">#{o.orderId || o.id}</td>
+                    <td className="px-4 py-3 font-medium tabular-nums">
+                      #{o.orderId || o.id}
+                      <p className="text-[11px] font-normal text-[#8d8278]">{o.date}</p>
+                    </td>
                     <td className="px-4 py-3">
                       <p className="font-medium text-[#1f1a17]">{o.customer}</p>
                       <p className="text-xs text-[#6b6058] tabular-nums">{o.phone}</p>
@@ -1652,6 +1857,21 @@ export default function AdminPanel({
                         ))}
                       </select>
                     </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      {o.status !== 'Delivered' ? (
+                        <button
+                          type="button"
+                          disabled={savingOrderId === o.id}
+                          onClick={() => openAdminCancelModal(o)}
+                          className="inline-flex items-center gap-1 rounded-md border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                        >
+                          <Ban className="h-3 w-3" />
+                          Cancel
+                        </button>
+                      ) : (
+                        <span className="text-[11px] text-[#8d8278]">Completed</span>
+                      )}
+                    </td>
                   </tr>
                 ))
               )}
@@ -1659,6 +1879,366 @@ export default function AdminPanel({
           </table>
         </div>
       )}
+
+      {/* TAB: DELIVERED ORDERS */}
+      {tab === 'delivered' && (() => {
+        const reviewedOrderIds = new Set(reviews.map((r) => r.orderId));
+        const reviewedDeliveredCount = deliveredOrders.filter(
+          (o) => reviewedOrderIds.has(o.id) || reviewedOrderIds.has(o.orderId),
+        ).length;
+
+        return (
+          <div className="mt-6 space-y-5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-[#2e6b3e]/25 bg-[#2e6b3e]/5 p-4">
+                <p className="text-xs font-medium text-[#2e6b3e]">Delivered Orders</p>
+                <p className="mt-1 text-2xl font-semibold text-[#2e6b3e] tabular-nums">
+                  {deliveredOrders.length}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#e4ddd3] bg-white p-4">
+                <p className="text-xs text-[#6b6058]">Delivered Revenue</p>
+                <p className="mt-1 text-2xl font-semibold text-[#1f1a17] tabular-nums">
+                  ₹{deliveredRevenue.toLocaleString('en-IN')}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#e4ddd3] bg-white p-4">
+                <p className="text-xs text-[#6b6058]">Orders With Reviews</p>
+                <p className="mt-1 text-2xl font-semibold text-[#1f1a17] tabular-nums">
+                  {reviewedDeliveredCount} / {deliveredOrders.length}
+                </p>
+              </div>
+            </div>
+
+            {deliveredOrders.length === 0 ? (
+              <div className="rounded-xl border border-[#e4ddd3] bg-white p-10 text-center">
+                <CheckCircle2 className="mx-auto h-8 w-8 text-[#b8ada1]" />
+                <p className="mt-2 font-display text-2xl text-[#1f1a17]">No delivered orders yet</p>
+                <p className="mt-1 text-xs text-[#6b6058]">
+                  When you mark an order as Delivered in the Orders tab, it will automatically move here.
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-[#e4ddd3] bg-white overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-[#e4ddd3] bg-[#faf8f5] text-xs font-semibold text-[#6b6058]">
+                    <tr>
+                      <th className="px-4 py-3">Order &amp; Delivered</th>
+                      <th className="px-4 py-3">Customer</th>
+                      <th className="px-4 py-3">Items</th>
+                      <th className="px-4 py-3">Total</th>
+                      <th className="px-4 py-3">Delhivery AWB</th>
+                      <th className="px-4 py-3">Review</th>
+                      <th className="px-4 py-3 text-right">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#e4ddd3]">
+                    {deliveredOrders.map((o) => {
+                      const deliveredTs =
+                        (o as OrderRecord & { deliveredAt?: number }).deliveredAt || o.updatedAt;
+                      const orderReviews = reviews.filter(
+                        (r) => r.orderId === o.id || r.orderId === o.orderId,
+                      );
+                      return (
+                        <tr key={o.id} className="align-top">
+                          <td className="px-4 py-4 whitespace-nowrap">
+                            <p className="font-semibold text-[#1f1a17] tabular-nums">
+                              #{o.orderId || o.id}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-[#8d8278] tabular-nums">
+                              Ordered: {o.date}
+                            </p>
+                            {deliveredTs ? (
+                              <p className="mt-1 text-[11px] font-medium text-[#2e6b3e] tabular-nums">
+                                Delivered: {formatAdminDateTime(deliveredTs)}
+                              </p>
+                            ) : null}
+                          </td>
+                          <td className="px-4 py-4 min-w-[170px]">
+                            <p className="font-medium text-[#1f1a17]">{o.customer}</p>
+                            <p className="text-xs text-[#6b6058] tabular-nums">{o.phone}</p>
+                            <p className="mt-1 text-[11px] text-[#6b6058] line-clamp-2 max-w-[220px]">
+                              {o.address}
+                            </p>
+                          </td>
+                          <td className="px-4 py-4 text-xs text-[#4f4640] max-w-xs">{o.items}</td>
+                          <td className="px-4 py-4 tabular-nums whitespace-nowrap">
+                            <p className="font-semibold text-[#1f1a17]">₹{o.total}</p>
+                            <p className="text-xs text-[#6b6058]">{o.paymentStatus || o.payment}</p>
+                          </td>
+                          <td className="px-4 py-4 whitespace-nowrap">
+                            {o.awb ? (
+                              <a
+                                href={`https://www.delhivery.com/track/package/${o.awb}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 rounded border border-[#e4ddd3] bg-[#faf8f5] px-2.5 py-1 text-xs font-medium text-[#1f1a17] hover:border-[#b6893a] tabular-nums"
+                              >
+                                {o.awb}
+                                <ExternalLink className="h-3 w-3 text-[#6b6058]" />
+                              </a>
+                            ) : (
+                              <span className="text-xs text-[#8d8278]">—</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-4 whitespace-nowrap">
+                            {orderReviews.length > 0 ? (
+                              <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-2 py-1 text-xs font-semibold text-[#8a5a10] tabular-nums">
+                                <Star className="h-3 w-3 fill-[#d97706] text-[#d97706]" />
+                                {orderReviews.length} reviewed
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-[#8d8278]">Awaiting review</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-4 text-right whitespace-nowrap">
+                            <select
+                              value={o.status}
+                              disabled={savingOrderId === o.id}
+                              onChange={(e) => handleStatusChange(o.id, e.target.value)}
+                              className="rounded border border-[#2e6b3e]/40 bg-[#2e6b3e]/5 px-2 py-1 text-xs font-medium text-[#2e6b3e] disabled:opacity-60"
+                            >
+                              {ORDER_STEPS.map((st) => (
+                                <option key={st} value={st}>
+                                  {st}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* TAB: CANCELLED ORDERS & REFUND TRACKER */}
+      {tab === 'cancelled' && (() => {
+        const visibleCancelled = cancelledOrders.filter((o) => {
+          if (cancelFilter === 'pending') {
+            return o.refundStatus !== 'Refunded' && o.refundStatus !== 'Not Required';
+          }
+          if (cancelFilter === 'refunded') {
+            return o.refundStatus === 'Refunded';
+          }
+          return true;
+        });
+
+        return (
+          <div className="mt-6 space-y-5">
+            {/* Refund Summary Cards */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-[#e4ddd3] bg-white p-4">
+                <p className="text-xs text-[#6b6058]">Total Cancelled</p>
+                <p className="mt-1 text-2xl font-semibold text-[#1f1a17] tabular-nums">
+                  {cancelledOrders.length}
+                </p>
+              </div>
+              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
+                <p className="text-xs font-medium text-[#8a5a10]">Refunds Pending</p>
+                <p className="mt-1 text-2xl font-semibold text-[#8a5a10] tabular-nums">
+                  {pendingRefundOrders.length} · ₹{pendingRefundAmount.toLocaleString('en-IN')}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#2e6b3e]/25 bg-[#2e6b3e]/5 p-4">
+                <p className="text-xs font-medium text-[#2e6b3e]">Refunds Completed</p>
+                <p className="mt-1 text-2xl font-semibold text-[#2e6b3e] tabular-nums">
+                  {refundedOrders.length} · ₹{refundedAmount.toLocaleString('en-IN')}
+                </p>
+              </div>
+            </div>
+
+            {/* Filter + Razorpay Shortcut */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {(
+                  [
+                    { id: 'all', label: `All (${cancelledOrders.length})` },
+                    { id: 'pending', label: `Refund Pending (${pendingRefundOrders.length})` },
+                    { id: 'refunded', label: `Refunded (${refundedOrders.length})` },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setCancelFilter(f.id)}
+                    className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                      cancelFilter === f.id
+                        ? 'bg-[#1f1a17] text-[#faf8f5]'
+                        : 'bg-[#f2ede6] text-[#6b6058] hover:text-[#1f1a17]'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              <a
+                href="https://dashboard.razorpay.com/app/payments"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#e4ddd3] bg-white px-3.5 py-2 text-xs font-semibold text-[#1f1a17] hover:border-[#b6893a] hover:bg-[#faf8f5] transition-colors"
+              >
+                Open Razorpay Dashboard
+                <ExternalLink className="h-3.5 w-3.5 text-[#6b6058]" />
+              </a>
+            </div>
+
+            {visibleCancelled.length === 0 ? (
+              <div className="rounded-xl border border-[#e4ddd3] bg-white p-10 text-center">
+                <Ban className="mx-auto h-8 w-8 text-[#b8ada1]" />
+                <p className="mt-2 font-display text-2xl text-[#1f1a17]">
+                  {cancelledOrders.length === 0
+                    ? 'No cancelled orders'
+                    : 'No orders in this filter'}
+                </p>
+                <p className="mt-1 text-xs text-[#6b6058]">
+                  Cancelled orders and their refund tracking status will appear here.
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-[#e4ddd3] bg-white overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-[#e4ddd3] bg-[#faf8f5] text-xs font-semibold text-[#6b6058]">
+                    <tr>
+                      <th className="px-4 py-3">Order &amp; Cancelled</th>
+                      <th className="px-4 py-3">Customer</th>
+                      <th className="px-4 py-3">Order Details</th>
+                      <th className="px-4 py-3">Amount &amp; Payment ID</th>
+                      <th className="px-4 py-3 text-right">Refund Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#e4ddd3]">
+                    {visibleCancelled.map((o) => {
+                      const isRefunded = o.refundStatus === 'Refunded';
+                      const refundableAmt = getRefundableAmount(o);
+                      const waUrl = buildCancelWhatsAppUrl(o);
+                      return (
+                        <tr key={o.id} className="align-top">
+                          <td className="px-4 py-4 whitespace-nowrap">
+                            <p className="font-semibold text-[#1f1a17] tabular-nums">
+                              #{o.orderId || o.id}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-[#8d8278] tabular-nums">
+                              Ordered: {o.date}
+                            </p>
+                            <p className="mt-1 text-[11px] font-medium text-red-700 tabular-nums">
+                              Cancelled: {formatAdminDateTime(o.cancelledAt)}
+                            </p>
+                            <span className="mt-1 inline-block text-[11px] text-[#6b6058]">
+                              By: {o.cancelledBy === 'admin' ? 'Seller' : 'Customer'}
+                            </span>
+                          </td>
+
+                          <td className="px-4 py-4 min-w-[170px]">
+                            <p className="font-medium text-[#1f1a17]">{o.customer}</p>
+                            <p className="text-xs text-[#6b6058] tabular-nums">{o.phone}</p>
+                            {o.email && o.email !== 'Guest' && (
+                              <p className="text-[11px] text-[#8d8278] truncate max-w-[200px]">
+                                {o.email}
+                              </p>
+                            )}
+                            <p className="mt-1 text-[11px] text-[#6b6058] line-clamp-2 max-w-[220px]">
+                              {o.address}
+                            </p>
+                          </td>
+
+                          <td className="px-4 py-4 min-w-[190px] max-w-xs">
+                            <p className="text-xs text-[#1f1a17]">{o.items}</p>
+                            {o.cancelReason && (
+                              <p className="mt-1.5 rounded bg-red-50/70 px-2 py-1 text-[11px] text-red-800">
+                                <strong>Reason:</strong> {o.cancelReason}
+                              </p>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-4 tabular-nums whitespace-nowrap">
+                            <p className="text-xs text-[#6b6058]">Order Total: ₹{o.total}</p>
+                            <p className="mt-0.5 text-sm font-semibold text-[#1f1a17]">
+                              Paid: ₹{refundableAmt}
+                            </p>
+                            <p className="text-[11px] text-[#6b6058]">
+                              {o.paymentStatus || o.payment}
+                            </p>
+                            {o.paymentId && (
+                              <button
+                                type="button"
+                                onClick={() => handleCopyText(o.paymentId || '', 'Payment ID')}
+                                className="mt-1.5 inline-flex items-center gap-1 rounded border border-[#e4ddd3] bg-[#faf8f5] px-2 py-0.5 text-[11px] text-[#4f4640] hover:border-[#b6893a]"
+                                title="Copy Razorpay Payment ID"
+                              >
+                                <span className="max-w-[120px] truncate">{o.paymentId}</span>
+                                <Copy className="h-3 w-3 shrink-0" />
+                              </button>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-4 text-right whitespace-nowrap">
+                            {o.refundStatus === 'Not Required' ? (
+                              <span className="text-xs text-[#8d8278]">No refund needed</span>
+                            ) : isRefunded ? (
+                              <div className="flex flex-col items-end gap-1.5">
+                                <span className="inline-flex items-center gap-1 rounded-lg bg-[#2e6b3e]/10 px-3 py-1.5 text-xs font-semibold text-[#2e6b3e]">
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  Refunded
+                                </span>
+                                {o.refundedAt ? (
+                                  <span className="text-[10px] text-[#8d8278] tabular-nums">
+                                    {formatAdminDateTime(o.refundedAt)}
+                                  </span>
+                                ) : null}
+                                <button
+                                  type="button"
+                                  disabled={savingOrderId === o.id}
+                                  onClick={() => handleSetRefundStatus(o, 'Pending')}
+                                  className="text-[11px] text-[#6b6058] underline hover:text-[#1f1a17] disabled:opacity-50"
+                                >
+                                  Mark Pending
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex flex-col items-end gap-1.5">
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#9c722c]">
+                                  <Clock className="h-3 w-3" />
+                                  Refund Pending
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={savingOrderId === o.id}
+                                  onClick={() => handleSetRefundStatus(o, 'Refunded')}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#2e6b3e] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#245732] disabled:opacity-60 transition-colors"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  {savingOrderId === o.id ? 'Saving...' : 'Mark Refunded'}
+                                </button>
+                              </div>
+                            )}
+                            {waUrl && (
+                              <a
+                                href={waUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-2 inline-flex items-center gap-1 rounded-md border border-[#e4ddd3] bg-[#faf8f5] px-2.5 py-1 text-[11px] font-medium text-[#1f1a17] hover:border-[#2e6b3e] hover:text-[#2e6b3e] transition-colors"
+                              >
+                                <MessageCircle className="h-3 w-3" />
+                                WhatsApp Customer
+                              </a>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* TAB: REVIEWS MODERATION */}
       {tab === 'reviews' && (
@@ -1777,6 +2357,111 @@ export default function AdminPanel({
               )}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* Admin Cancel Order Modal */}
+      {cancelModalOrder && (
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-[#14110f]/70 p-4 animate-fade-in"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Cancel order ${cancelModalOrder.orderId || cancelModalOrder.id}`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && savingOrderId !== cancelModalOrder.id) {
+              setCancelModalOrder(null);
+            }
+          }}
+        >
+          <form
+            onSubmit={handleConfirmAdminCancel}
+            className="relative w-full max-w-md rounded-2xl border border-[#e4ddd3] bg-[#faf8f5] p-6 shadow-2xl space-y-4"
+          >
+            <button
+              type="button"
+              disabled={savingOrderId === cancelModalOrder.id}
+              onClick={() => setCancelModalOrder(null)}
+              aria-label="Close cancel modal"
+              className="absolute right-4 top-4 rounded-full p-1 text-[#6b6058] hover:bg-[#f2ede6]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-red-700">
+                Seller Cancellation
+              </p>
+              <h2 className="mt-1 font-display text-2xl font-semibold text-[#1f1a17] tabular-nums">
+                Cancel #{cancelModalOrder.orderId || cancelModalOrder.id}
+              </h2>
+              <p className="mt-0.5 text-xs text-[#6b6058]">
+                {cancelModalOrder.customer} · ₹{cancelModalOrder.total} (Paid ₹
+                {cancelModalOrder.advanceAmount || cancelModalOrder.total})
+              </p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="adm-cancel-reason"
+                className="block text-xs font-semibold text-[#1f1a17] mb-1.5"
+              >
+                Reason
+              </label>
+              <select
+                id="adm-cancel-reason"
+                value={adminCancelReason}
+                onChange={(e) => setAdminCancelReason(e.target.value)}
+                className="w-full rounded-lg border border-[#e4ddd3] bg-white px-3 py-2.5 text-sm focus:border-[#b6893a] focus:outline-none"
+              >
+                {ADMIN_CANCEL_REASONS.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="adm-cancel-note"
+                className="block text-xs font-medium text-[#6b6058] mb-1"
+              >
+                Extra note (optional, visible to customer)
+              </label>
+              <textarea
+                id="adm-cancel-note"
+                rows={2}
+                maxLength={220}
+                value={adminCancelNote}
+                onChange={(e) => setAdminCancelNote(e.target.value)}
+                placeholder="e.g. Delhivery courier service unavailable for this area"
+                className="w-full rounded-lg border border-[#e4ddd3] bg-white px-3 py-2 text-sm focus:border-[#b6893a] focus:outline-none"
+              />
+            </div>
+
+            <p className="text-[11px] leading-relaxed text-[#6b6058]">
+              This order will move to the <strong>Cancelled</strong> tab with refund status set to{' '}
+              <strong>Pending</strong> so you can process it in Razorpay and track completion.
+            </p>
+
+            <div className="flex items-center justify-end gap-2.5 border-t border-[#e4ddd3] pt-3">
+              <button
+                type="button"
+                disabled={savingOrderId === cancelModalOrder.id}
+                onClick={() => setCancelModalOrder(null)}
+                className="rounded-lg border border-[#e4ddd3] px-4 py-2 text-xs font-medium text-[#1f1a17] hover:bg-[#f2ede6]"
+              >
+                Keep Active
+              </button>
+              <button
+                type="submit"
+                disabled={savingOrderId === cancelModalOrder.id}
+                className="rounded-lg bg-red-700 px-4 py-2 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-60"
+              >
+                {savingOrderId === cancelModalOrder.id ? 'Cancelling...' : 'Confirm Cancel'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
