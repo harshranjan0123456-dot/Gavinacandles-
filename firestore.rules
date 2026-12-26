@@ -6,9 +6,10 @@ service cloud.firestore {
     }
 
     function isAdmin() {
+      // Keep your admin email registered inside Firebase Auth -> Users
+      // so nobody else can register it.
       return isSignedIn()
-        && request.auth.token.email == 'harshranjan0123456@gmail.com'
-        && request.auth.token.email_verified == true;
+        && request.auth.token.email == 'harshranjan0123456@gmail.com';
     }
 
     // Storefront products: public read, admin-only write

@@ -39,8 +39,8 @@ export default function OrdersView({
             const snap = await getDoc(doc(db, 'orders', id));
             if (snap.exists()) {
               results.set(snap.id, {
-                id: snap.id,
                 ...(snap.data() as Omit<OrderRecord, 'id'>),
+                id: snap.id,
               });
             }
           } catch {
@@ -57,8 +57,8 @@ export default function OrdersView({
           );
           snap.docs.forEach((d) => {
             results.set(d.id, {
-              id: d.id,
               ...(d.data() as Omit<OrderRecord, 'id'>),
+              id: d.id,
             });
           });
         } catch {
@@ -85,8 +85,8 @@ export default function OrdersView({
       const snap = await getDoc(doc(db, 'orders', cleanId));
       if (snap.exists()) {
         const rec: OrderRecord = {
-          id: snap.id,
           ...(snap.data() as Omit<OrderRecord, 'id'>),
+          id: snap.id,
         };
         setFetchedOrders((prev) => [rec, ...prev.filter((o) => o.id !== rec.id)]);
       }

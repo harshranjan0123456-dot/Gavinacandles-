@@ -132,6 +132,7 @@ export default function AdminPanel({
 
   // Orders AWB edits
   const [awbDrafts, setAwbDrafts] = useState<Record<string, string>>({});
+  const [savingOrderId, setSavingOrderId] = useState<string | null>(null);
 
   // Customer carts
   const [carts, setCarts] = useState<CustomerCartRecord[]>([]);
@@ -420,22 +421,47 @@ export default function AdminPanel({
     }
   };
 
+  const formatOrderWriteError = (err: unknown, fallback: string): string => {
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    if (code === 'permission-denied') {
+      return 'Permission denied: verify your admin email in Firebase Auth and publish firestore.rules.';
+    }
+    if (code === 'not-found') {
+      return 'Order document not found in Firestore.';
+    }
+    return code ? `${fallback} (${code})` : fallback;
+  };
+
   const handleSaveAwb = async (orderId: string, existingAwb?: string) => {
     const val = (awbDrafts[orderId] ?? existingAwb ?? '').trim();
+    setSavingOrderId(orderId);
     try {
-      await updateDoc(doc(db, 'orders', orderId), { awb: val });
-      onNotify('AWB tracking saved.', 'success');
-    } catch {
-      onNotify('Could not save AWB.', 'error');
+      await updateDoc(doc(db, 'orders', orderId), { awb: val, updatedAt: Date.now() });
+      setAwbDrafts((prev) => {
+        const next = { ...prev };
+        delete next[orderId];
+        return next;
+      });
+      onNotify(val ? `AWB ${val} saved.` : 'AWB cleared.', 'success');
+    } catch (err) {
+      onNotify(formatOrderWriteError(err, 'Could not save AWB.'), 'error');
+    } finally {
+      setSavingOrderId(null);
     }
   };
 
   const handleStatusChange = async (orderId: string, status: string) => {
+    setSavingOrderId(orderId);
     try {
-      await updateDoc(doc(db, 'orders', orderId), { status });
+      await updateDoc(doc(db, 'orders', orderId), { status, updatedAt: Date.now() });
       onNotify(`Order status updated to ${status}.`, 'success');
-    } catch {
-      onNotify('Could not update order status.', 'error');
+    } catch (err) {
+      onNotify(formatOrderWriteError(err, 'Could not update order status.'), 'error');
+    } finally {
+      setSavingOrderId(null);
     }
   };
 
@@ -1588,18 +1614,20 @@ export default function AdminPanel({
                         />
                         <button
                           type="button"
+                          disabled={savingOrderId === o.id}
                           onClick={() => handleSaveAwb(o.id, o.awb)}
-                          className="rounded bg-[#b6893a] px-2 py-1 text-xs font-medium text-white"
+                          className="rounded bg-[#b6893a] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#9c722c] disabled:opacity-60 transition-colors"
                         >
-                          Save
+                          {savingOrderId === o.id ? '...' : 'Save'}
                         </button>
                       </div>
                     </td>
                     <td className="px-4 py-3">
                       <select
                         value={o.status}
+                        disabled={savingOrderId === o.id}
                         onChange={(e) => handleStatusChange(o.id, e.target.value)}
-                        className="rounded border border-[#e4ddd3] bg-white px-2 py-1 text-xs"
+                        className="rounded border border-[#e4ddd3] bg-white px-2 py-1 text-xs disabled:opacity-60"
                       >
                         {ORDER_STEPS.map((st) => (
                           <option key={st} value={st}>

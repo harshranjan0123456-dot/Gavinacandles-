@@ -20,6 +20,7 @@ import {
 import type { Product } from '../types/store';
 import { inferPresetFromProduct } from '../data/showcase';
 import ProductCard from './ProductCard';
+import DeliveryEstimator from './DeliveryEstimator';
 
 const CandleScene3D = lazy(() => import('./CandleScene3D'));
 
@@ -491,6 +492,9 @@ export default function ProductDetailView({
                   <span>Prepaid &amp; 50% Partial COD checkout available via Razorpay</span>
                 </div>
               </div>
+
+              {/* Pincode-wise Delivery Date Estimator (Origin: 811101 via Delhivery One) */}
+              <DeliveryEstimator />
 
               {/* Highlighted Trusted Marketplace Buy Box */}
               {(hasAmazon || otherMarketplaces.length > 0) && (

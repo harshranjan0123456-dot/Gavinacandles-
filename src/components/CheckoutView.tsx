@@ -20,6 +20,7 @@ import {
   normalizeIndianPincode,
   VALID_INDIA_REGION_NAMES,
 } from '../data/indiaRegions';
+import { readSavedDeliveryLocation } from '../data/deliveryEstimator';
 import SearchableStateSelect from './SearchableStateSelect';
 import type {
   CartItem,
@@ -66,9 +67,12 @@ export default function CheckoutView({
   const [name, setName] = useState(user?.name || '');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState(user?.email || '');
-  const [pincode, setPincode] = useState('');
-  const [city, setCity] = useState('');
-  const [stateName, setStateName] = useState('');
+  const [pincode, setPincode] = useState(() => readSavedDeliveryLocation()?.pincode || '');
+  const [city, setCity] = useState(() => readSavedDeliveryLocation()?.city || '');
+  const [stateName, setStateName] = useState(() => {
+    const savedState = readSavedDeliveryLocation()?.state || '';
+    return VALID_INDIA_REGION_NAMES.has(savedState) ? savedState : '';
+  });
   const [addr1, setAddr1] = useState('');
   const [landmark, setLandmark] = useState('');
   const [payMode, setPayMode] = useState<'PARTIAL_50' | 'PREPAID'>('PARTIAL_50');
@@ -277,6 +281,12 @@ export default function CheckoutView({
           contact: orderPayload.phone,
         },
         theme: { color: '#1f1a17' },
+        // Extended timeout & retry reduce UPI app switch timeouts ("Customer drop-offs")
+        timeout: 300,
+        retry: {
+          enabled: true,
+          max_count: 3,
+        },
         handler: async (resp: { razorpay_payment_id?: string }) => {
           const finalOrder: OrderRecord = {
             ...orderPayload,
@@ -294,6 +304,7 @@ export default function CheckoutView({
           onNotify(`Payment confirmed! Order #${orderId} placed.`, 'success');
         },
         modal: {
+          confirm_close: true,
           ondismiss: () => {
             setSubmitting(false);
           },
@@ -743,6 +754,9 @@ export default function CheckoutView({
           <p className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-[#6b6058]">
             <ShieldCheck className="h-3.5 w-3.5 text-[#2e6b3e]" />
             Secured by Razorpay · Tracked Delhivery dispatch
+          </p>
+          <p className="mt-1.5 text-center text-[11px] leading-snug text-[#8d8278]">
+            Paying via UPI? Complete payment in your app and return to this page without pressing Back.
           </p>
         </div>
       </form>

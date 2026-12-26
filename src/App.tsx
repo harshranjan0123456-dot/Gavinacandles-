@@ -156,8 +156,8 @@ export default function App() {
       collection(db, 'products'),
       (snap) => {
         const list = snap.docs.map((d) => ({
-          id: d.id,
           ...(d.data() as Omit<Product, 'id'>),
+          id: d.id,
         }));
         setLiveProducts(list);
         setProductsLoaded(true);
@@ -229,19 +229,63 @@ export default function App() {
 
     const params = new URLSearchParams(window.location.search);
     const initialPid = params.get('product');
-    if (initialPid) {
-      setActiveProductId(initialPid);
-      setView('product');
+    try {
+      if (initialPid) {
+        // Ensure a base storefront entry exists so Back from a direct product link returns home
+        const baseUrl = new URL(window.location.href);
+        baseUrl.searchParams.delete('product');
+        const productUrl = new URL(window.location.href);
+        productUrl.searchParams.set('product', initialPid);
+        window.history.replaceState(
+          { gavinaView: 'store', productId: null },
+          '',
+          `${baseUrl.pathname}${baseUrl.search}${baseUrl.hash}`,
+        );
+        window.history.pushState(
+          { gavinaView: 'product', productId: initialPid },
+          '',
+          `${productUrl.pathname}${productUrl.search}${productUrl.hash}`,
+        );
+        setActiveProductId(initialPid);
+        setView('product');
+      } else {
+        window.history.replaceState(
+          { gavinaView: 'store', productId: null },
+          '',
+          `${window.location.pathname}${window.location.search}${window.location.hash}`,
+        );
+      }
+    } catch {
+      if (initialPid) {
+        setActiveProductId(initialPid);
+        setView('product');
+      }
     }
 
-    const onPopState = () => {
-      const pid = new URLSearchParams(window.location.search).get('product');
-      if (pid) {
-        setActiveProductId(pid);
+    const onPopState = (event: PopStateEvent) => {
+      const state = event.state as { gavinaView?: AppView; productId?: string | null } | null;
+      const pidFromUrl = new URLSearchParams(window.location.search).get('product');
+
+      if (state?.gavinaView) {
+        if (state.gavinaView === 'product') {
+          const resolvedId = state.productId || pidFromUrl;
+          if (resolvedId) {
+            setActiveProductId(resolvedId);
+            setView('product');
+            return;
+          }
+        }
+        setActiveProductId(null);
+        setView(state.gavinaView === 'admin' ? 'store' : state.gavinaView);
+        return;
+      }
+
+      if (pidFromUrl) {
+        setActiveProductId(pidFromUrl);
         setView('product');
       } else {
         setActiveProductId(null);
-        setView((prev) => (prev === 'product' ? 'store' : prev));
+        setView('store');
       }
     };
     window.addEventListener('popstate', onPopState);
@@ -268,12 +312,19 @@ export default function App() {
       (snap) => {
         setOrders(
           snap.docs.map((d) => ({
-            id: d.id,
             ...(d.data() as Omit<OrderRecord, 'id'>),
+            id: d.id,
           })),
         );
       },
-      () => {},
+      (err) => {
+        notify(
+          err?.code === 'permission-denied'
+            ? 'Orders access denied. Check Firestore Rules for your admin email.'
+            : 'Could not sync orders right now.',
+          'error',
+        );
+      },
     );
     return () => unsubOrders();
   }, [adminUnlocked]);
@@ -448,24 +499,35 @@ export default function App() {
     });
   };
 
-  const syncProductUrl = (productId: string | null) => {
+  const pushViewHistory = (
+    nextView: AppView,
+    productId: string | null,
+    mode: 'push' | 'replace' = 'push',
+  ) => {
     try {
       const url = new URL(window.location.href);
-      if (productId) {
+      if (nextView === 'product' && productId) {
         url.searchParams.set('product', productId);
       } else {
         url.searchParams.delete('product');
       }
-      window.history.pushState({}, '', url.toString());
+      const relative = `${url.pathname}${url.search}${url.hash}`;
+      const state = { gavinaView: nextView, productId: nextView === 'product' ? productId : null };
+      if (mode === 'replace') {
+        window.history.replaceState(state, '', relative);
+      } else {
+        window.history.pushState(state, '', relative);
+      }
     } catch {
       // Ignore history API errors in restricted iframes
     }
   };
 
   const openProduct = (product: Product) => {
+    const mode = view === 'product' ? 'replace' : 'push';
     setActiveProductId(product.id);
     setView('product');
-    syncProductUrl(product.id);
+    pushViewHistory('product', product.id, mode);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -474,9 +536,18 @@ export default function App() {
       setAdminLoginOpen(true);
       return;
     }
+    if (nextView === 'store' && view === 'product') {
+      const st = window.history.state as { gavinaView?: AppView } | null;
+      if (st?.gavinaView === 'product') {
+        window.history.back();
+        return;
+      }
+    }
     if (nextView !== 'product') {
       setActiveProductId(null);
-      syncProductUrl(null);
+    }
+    if (nextView !== view) {
+      pushViewHistory(nextView, null, nextView === 'store' ? 'replace' : 'push');
     }
     setView(nextView);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -485,7 +556,7 @@ export default function App() {
   const scrollToCollection = () => {
     if (view !== 'store') {
       setActiveProductId(null);
-      syncProductUrl(null);
+      pushViewHistory('store', null, 'replace');
       setView('store');
       window.setTimeout(() => {
         collectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -498,7 +569,7 @@ export default function App() {
   const scrollToStudio = () => {
     if (view !== 'store') {
       setActiveProductId(null);
-      syncProductUrl(null);
+      pushViewHistory('store', null, 'replace');
       setView('store');
       window.setTimeout(() => {
         studioRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
