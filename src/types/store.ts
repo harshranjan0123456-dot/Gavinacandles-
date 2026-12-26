@@ -48,6 +48,15 @@ export interface Coupon {
   active?: boolean;
 }
 
+export interface OrderLineItem {
+  prodId: string;
+  sku: string;
+  name: string;
+  label: string;
+  qty: number;
+  price: number;
+}
+
 export interface OrderRecord {
   id: string;
   orderId: string;
@@ -64,10 +73,32 @@ export interface OrderRecord {
   discount: number;
   total: number;
   items: string;
+  orderItems?: OrderLineItem[];
   status: string;
   awb?: string;
   date: string;
   createdAt: number;
+}
+
+export interface ProductReview {
+  id: string;
+  productId: string;
+  orderId: string;
+  reviewerName: string;
+  rating: number;
+  title: string;
+  comment: string;
+  images: string[];
+  verifiedPurchase: boolean;
+  helpfulCount?: number;
+  createdAt: number;
+  updatedAt?: number;
+}
+
+export interface ReviewStats {
+  average: number;
+  count: number;
+  breakdown: Record<1 | 2 | 3 | 4 | 5, number>;
 }
 
 export interface StoreUser {

@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Flame, Heart, Plus } from 'lucide-react';
-import type { Product } from '../types/store';
+import { Flame, Heart, Plus, Star } from 'lucide-react';
+import type { Product, ReviewStats } from '../types/store';
 
 interface ProductCardProps {
   product: Product;
   isWishlisted: boolean;
+  ratingStats?: ReviewStats;
   onOpen: (product: Product) => void;
   onQuickAdd: (productId: string, sku: string) => void;
   onToggleWishlist: (productId: string) => void;
@@ -13,6 +14,7 @@ interface ProductCardProps {
 export default function ProductCard({
   product,
   isWishlisted,
+  ratingStats,
   onOpen,
   onQuickAdd,
   onToggleWishlist,
@@ -106,6 +108,16 @@ export default function ProductCard({
         >
           {product.name}
         </button>
+
+        {ratingStats && ratingStats.count > 0 && (
+          <div className="mt-1 flex items-center gap-1 text-xs tabular-nums">
+            <Star className="h-3.5 w-3.5 fill-[#d97706] text-[#d97706]" />
+            <span className="font-semibold text-[#1f1a17]">
+              {ratingStats.average.toFixed(1)}
+            </span>
+            <span className="text-[#8d8278]">({ratingStats.count})</span>
+          </div>
+        )}
 
         <div className="mt-auto pt-2 flex items-baseline gap-2.5 tabular-nums">
           <span className="text-[15px] font-semibold text-[#1f1a17]">₹{v0.price}</span>

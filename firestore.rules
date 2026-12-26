@@ -41,6 +41,42 @@ service cloud.firestore {
       allow read, write: if isAdmin() || (isSignedIn() && request.auth.uid == userId);
     }
 
+    // Verified product reviews:
+    // - Anyone can read published reviews
+    // - Create/update allowed only when referenced order exists and status == 'Delivered'
+    // - Safe +1 increment allowed on helpfulCount
+    // - Delete is strictly admin-only
+    match /reviews/{reviewId} {
+      function isValidReview() {
+        return request.resource.data.keys().hasAll(['productId', 'orderId', 'rating', 'title', 'comment', 'images'])
+          && request.resource.data.productId is string
+          && request.resource.data.orderId is string
+          && reviewId == request.resource.data.orderId + '_' + request.resource.data.productId
+          && request.resource.data.rating is number
+          && request.resource.data.rating >= 1
+          && request.resource.data.rating <= 5
+          && request.resource.data.title is string
+          && request.resource.data.title.size() >= 2
+          && request.resource.data.title.size() <= 120
+          && request.resource.data.comment is string
+          && request.resource.data.comment.size() >= 5
+          && request.resource.data.comment.size() <= 1500
+          && request.resource.data.images is list
+          && request.resource.data.images.size() <= 5
+          && exists(/databases/$(database)/documents/orders/$(request.resource.data.orderId))
+          && get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.status == 'Delivered';
+      }
+
+      allow read: if true;
+      allow create: if isValidReview();
+      allow update: if isValidReview() || (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['helpfulCount'])
+        && request.resource.data.helpfulCount is number
+        && request.resource.data.helpfulCount == resource.data.get('helpfulCount', 0) + 1
+      );
+      allow delete: if isAdmin();
+    }
+
     // Default deny for everything else
     match /{document=**} {
       allow read, write: if false;

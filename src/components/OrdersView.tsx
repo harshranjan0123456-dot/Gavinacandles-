@@ -1,26 +1,40 @@
 import { useEffect, useState } from 'react';
 import { collection, doc, getDoc, getDocs, query as fsQuery, where } from 'firebase/firestore';
-import { Check, ExternalLink, Package, Search } from 'lucide-react';
+import { Check, ExternalLink, Package, Search, Star } from 'lucide-react';
 import { db } from '../lib/firebase';
-import type { OrderRecord, StoreUser } from '../types/store';
+import { resolveOrderProductsForReview } from '../lib/reviewMedia';
+import type { OrderRecord, Product, ProductReview, StoreUser } from '../types/store';
 import { ORDER_STEPS } from '../types/store';
+import ReviewModal, { type ReviewTargetProduct } from './ReviewModal';
 
 interface OrdersViewProps {
   orders: OrderRecord[];
+  catalog: Product[];
+  reviews: ProductReview[];
   user: StoreUser | null;
   localOrderIds: string[];
   onBackToStore: () => void;
+  onNotify: (msg: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
 export default function OrdersView({
   orders,
+  catalog,
+  reviews,
   user,
   localOrderIds,
   onBackToStore,
+  onNotify,
 }: OrdersViewProps) {
   const [query, setQuery] = useState('');
   const [fetchedOrders, setFetchedOrders] = useState<OrderRecord[]>([]);
   const [searching, setSearching] = useState(false);
+  const [reviewTarget, setReviewTarget] = useState<{
+    order: OrderRecord;
+    product: ReviewTargetProduct;
+    existingReview?: ProductReview;
+  } | null>(null);
+  const [localSavedReviews, setLocalSavedReviews] = useState<Record<string, ProductReview>>({});
 
   // Privacy-safe loading: fetch only signed-in user's own orders + exact IDs placed on this device
   useEffect(() => {
@@ -269,11 +283,109 @@ export default function OrdersView({
                     </a>
                   </div>
                 )}
+
+                {/* Rate & Review prompt when order is Delivered */}
+                {o.status === 'Delivered' && (() => {
+                  const reviewableProducts = resolveOrderProductsForReview(o, catalog);
+                  if (reviewableProducts.length === 0) return null;
+                  const orderDocId = o.id || o.orderId;
+                  return (
+                    <div className="mt-5 rounded-xl border border-[#e4ddd3] bg-[#faf8f5] p-4">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1f1a17]">
+                        <Star className="h-3.5 w-3.5 fill-[#d97706] text-[#d97706]" />
+                        <span>Rate &amp; Review Your Delivery</span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-[#6b6058]">
+                        Share your star rating, experience, and up to 5 photos.
+                      </p>
+                      <div className="mt-3 divide-y divide-[#e4ddd3]">
+                        {reviewableProducts.map((prod) => {
+                          const reviewId = `${orderDocId}_${prod.prodId}`;
+                          const existing =
+                            localSavedReviews[reviewId] ||
+                            reviews.find(
+                              (r) =>
+                                r.id === reviewId ||
+                                ((r.orderId === orderDocId || r.orderId === o.orderId) &&
+                                  r.productId === prod.prodId),
+                            );
+                          return (
+                            <div
+                              key={prod.prodId}
+                              className="flex flex-wrap items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                {prod.image && (
+                                  <img
+                                    src={prod.image}
+                                    alt={prod.name}
+                                    referrerPolicy="no-referrer"
+                                    className="h-10 w-10 shrink-0 rounded-lg border border-[#e4ddd3] object-cover bg-[#f2ede6]"
+                                  />
+                                )}
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-medium text-[#1f1a17]">
+                                    {prod.name}
+                                  </p>
+                                  {prod.label && (
+                                    <p className="text-[11px] text-[#6b6058]">{prod.label}</p>
+                                  )}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setReviewTarget({
+                                    order: o,
+                                    product: prod,
+                                    existingReview: existing,
+                                  })
+                                }
+                                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+                                  existing
+                                    ? 'border border-[#2e6b3e]/40 bg-white text-[#2e6b3e] hover:bg-[#2e6b3e]/5'
+                                    : 'bg-[#1f1a17] text-[#faf8f5] hover:bg-[#352d27]'
+                                }`}
+                              >
+                                <Star
+                                  className={`h-3.5 w-3.5 ${
+                                    existing
+                                      ? 'fill-[#d97706] text-[#d97706]'
+                                      : 'fill-[#f59e0b] text-[#f59e0b]'
+                                  }`}
+                                />
+                                <span>
+                                  {existing ? `Reviewed (${existing.rating}★) · Edit` : 'Rate & Review'}
+                                </span>
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             );
           })
         )}
       </div>
+
+      {reviewTarget && (
+        <ReviewModal
+          order={reviewTarget.order}
+          product={reviewTarget.product}
+          existingReview={reviewTarget.existingReview}
+          onClose={() => setReviewTarget(null)}
+          onSaved={(saved) =>
+            setLocalSavedReviews((prev) => ({
+              ...prev,
+              [saved.id]: saved,
+            }))
+          }
+          onNotify={onNotify}
+        />
+      )}
     </div>
   );
 }

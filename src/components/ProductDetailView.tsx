@@ -13,20 +13,25 @@ import {
   Plus,
   Share2,
   ShieldCheck,
+  Star,
   Truck,
   X,
   ZoomIn,
 } from 'lucide-react';
-import type { Product } from '../types/store';
+import type { Product, ProductReview, ReviewStats } from '../types/store';
 import { inferPresetFromProduct } from '../data/showcase';
 import ProductCard from './ProductCard';
 import DeliveryEstimator from './DeliveryEstimator';
+import ProductReviewsSection from './ProductReviewsSection';
 
 const CandleScene3D = lazy(() => import('./CandleScene3D'));
 
 interface ProductDetailViewProps {
   product: Product;
   relatedProducts: Product[];
+  reviews: ProductReview[];
+  ratingStats: ReviewStats;
+  reviewStatsByProduct: Record<string, ReviewStats>;
   wishlist: string[];
   onBack: () => void;
   onOpenProduct: (product: Product) => void;
@@ -45,6 +50,9 @@ function parseStock(raw: unknown): number | null {
 export default function ProductDetailView({
   product,
   relatedProducts,
+  reviews,
+  ratingStats,
+  reviewStatsByProduct,
   wishlist,
   onBack,
   onOpenProduct,
@@ -356,6 +364,25 @@ export default function ProductDetailView({
                 {product.name}
               </h1>
 
+              {ratingStats.count > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth' })
+                  }
+                  className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-medium text-[#6b6058] hover:text-[#1f1a17] transition-colors tabular-nums"
+                >
+                  <Star className="h-3.5 w-3.5 fill-[#d97706] text-[#d97706]" />
+                  <span className="font-semibold text-[#1f1a17]">
+                    {ratingStats.average.toFixed(1)}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="underline decoration-[#d5cbc0] underline-offset-2">
+                    {ratingStats.count} {ratingStats.count === 1 ? 'review' : 'reviews'}
+                  </span>
+                </button>
+              )}
+
               {/* Price & Live Stock Row */}
               <div className="mt-5 flex flex-wrap items-baseline gap-3 border-b border-[#e4ddd3] pb-5 tabular-nums">
                 <span className="text-3xl font-semibold text-[#1f1a17]">
@@ -590,6 +617,9 @@ export default function ProductDetailView({
           </div>
         </section>
 
+        {/* Verified Customer Reviews */}
+        <ProductReviewsSection reviews={reviews} stats={ratingStats} />
+
         {/* Related Products */}
         {relatedProducts.length > 0 && (
           <section className="mt-20 border-t border-[#e4ddd3] pt-12">
@@ -610,6 +640,7 @@ export default function ProductDetailView({
                 <ProductCard
                   key={rp.id}
                   product={rp}
+                  ratingStats={reviewStatsByProduct[rp.id]}
                   isWishlisted={wishlist.includes(rp.id)}
                   onOpen={onOpenProduct}
                   onQuickAdd={(id, sku) => onAddToCart(id, sku, 1)}

@@ -18,6 +18,7 @@ import {
   Pin,
   Plus,
   RotateCcw,
+  Star,
   Trash2,
 } from 'lucide-react';
 import { db } from '../lib/firebase';
@@ -29,6 +30,7 @@ import type {
   HeroConfig,
   OrderRecord,
   Product,
+  ProductReview,
   ProductVariant,
 } from '../types/store';
 import { DEFAULT_HERO_CONFIG, ORDER_STEPS } from '../types/store';
@@ -38,13 +40,14 @@ interface AdminPanelProps {
   products: Product[];
   coupons: Coupon[];
   orders: OrderRecord[];
+  reviews: ProductReview[];
   heroConfig: HeroConfig;
   onBackToStore: () => void;
   onSignOut?: () => void;
   onNotify: (msg: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
-type AdminTab = 'hero' | 'converter' | 'products' | 'offers' | 'orders' | 'carts';
+type AdminTab = 'hero' | 'converter' | 'products' | 'offers' | 'orders' | 'reviews' | 'carts';
 
 async function compressImageFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -84,6 +87,7 @@ export default function AdminPanel({
   products,
   coupons,
   orders,
+  reviews,
   heroConfig,
   onBackToStore,
   onSignOut,
@@ -134,9 +138,10 @@ export default function AdminPanel({
   const [awbDrafts, setAwbDrafts] = useState<Record<string, string>>({});
   const [savingOrderId, setSavingOrderId] = useState<string | null>(null);
 
-  // Customer carts
+  // Customer carts & review deletion
   const [carts, setCarts] = useState<CustomerCartRecord[]>([]);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmDeleteReviewId, setConfirmDeleteReviewId] = useState<string | null>(null);
 
   useEffect(() => {
     if (tab !== 'carts') return;
@@ -465,6 +470,16 @@ export default function AdminPanel({
     }
   };
 
+  const handleDeleteReview = async (reviewId: string) => {
+    try {
+      await deleteDoc(doc(db, 'reviews', reviewId));
+      setConfirmDeleteReviewId(null);
+      onNotify('Review removed.', 'success');
+    } catch (err) {
+      onNotify(formatOrderWriteError(err, 'Could not delete review.'), 'error');
+    }
+  };
+
   const handleHeroImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -591,6 +606,7 @@ export default function AdminPanel({
             { id: 'products', label: 'Products & Variants' },
             { id: 'offers', label: 'Coupons & Banner' },
             { id: 'orders', label: 'Orders & Tracking' },
+            { id: 'reviews', label: `Reviews (${reviews.length})` },
             { id: 'carts', label: 'Customer Carts' },
           ] as { id: AdminTab; label: string }[]
         ).map((t) => (
@@ -1641,6 +1657,94 @@ export default function AdminPanel({
               )}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* TAB: REVIEWS MODERATION */}
+      {tab === 'reviews' && (
+        <div className="mt-6 space-y-4">
+          {reviews.length === 0 ? (
+            <div className="rounded-xl border border-[#e4ddd3] bg-white p-10 text-center">
+              <Star className="mx-auto h-8 w-8 text-[#b8ada1]" />
+              <p className="mt-2 font-display text-2xl text-[#1f1a17]">No customer reviews yet</p>
+              <p className="mt-1 text-xs text-[#6b6058]">
+                Once you mark an order as Delivered, customers can submit ratings, descriptions, and photos.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-[#e4ddd3] rounded-xl border border-[#e4ddd3] bg-white">
+              {[...reviews]
+                .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0))
+                .map((r) => {
+                  const prodName =
+                    products.find((p) => p.id === r.productId)?.name || r.productId;
+                  const imgs = Array.isArray(r.images) ? r.images.filter(Boolean) : [];
+                  return (
+                    <div
+                      key={r.id}
+                      className="flex flex-col gap-3 p-5 sm:flex-row sm:items-start sm:justify-between"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-0.5 tabular-nums text-xs font-semibold text-[#1f1a17]">
+                            <Star className="h-3.5 w-3.5 fill-[#d97706] text-[#d97706]" />
+                            {r.rating}.0
+                          </span>
+                          <span className="text-sm font-semibold text-[#1f1a17]">{r.title}</span>
+                          <span className="text-xs text-[#6b6058]">· {prodName}</span>
+                        </div>
+                        <p className="text-xs text-[#6b6058] tabular-nums">
+                          {r.reviewerName} · Order #{r.orderId}
+                        </p>
+                        <p className="text-sm text-[#3f3731] whitespace-pre-line">{r.comment}</p>
+                        {imgs.length > 0 && (
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            {imgs.map((src, idx) => (
+                              <img
+                                key={idx}
+                                src={src}
+                                alt=""
+                                className="h-14 w-14 rounded-lg border border-[#e4ddd3] object-cover"
+                              />
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="shrink-0">
+                        {confirmDeleteReviewId === r.id ? (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteReview(r.id)}
+                              className="rounded-md bg-red-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-800"
+                            >
+                              Confirm Delete
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteReviewId(null)}
+                              className="rounded-md border border-[#e4ddd3] px-3 py-1.5 text-xs font-medium text-[#1f1a17]"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteReviewId(r.id)}
+                            className="inline-flex items-center gap-1 rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
         </div>
       )}
 

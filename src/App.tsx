@@ -3,6 +3,7 @@ import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebas
 import { collection, doc, onSnapshot, orderBy, query, setDoc } from 'firebase/firestore';
 import { ArrowDownRight, Box, Heart, Image as ImageIcon, Lock, Search, X } from 'lucide-react';
 import { auth, db } from './lib/firebase';
+import { computeReviewStats } from './lib/reviewMedia';
 import {
   CANDLE_3D_PRESETS,
   CRAFTSMANSHIP_PILLARS,
@@ -17,6 +18,8 @@ import type {
   HeroConfig,
   OrderRecord,
   Product,
+  ProductReview,
+  ReviewStats,
   StoreUser,
 } from './types/store';
 import { DEFAULT_HERO_CONFIG } from './types/store';
@@ -86,6 +89,7 @@ export default function App() {
     readStorage<Coupon[]>(COUPONS_CACHE_KEY, []),
   );
   const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [reviews, setReviews] = useState<ProductReview[]>([]);
   const [user, setUser] = useState<StoreUser | null>(null);
 
   const [cart, setCart] = useState<CartItem[]>(() => {
@@ -211,6 +215,19 @@ export default function App() {
       () => {},
     );
 
+    const unsubReviews = onSnapshot(
+      collection(db, 'reviews'),
+      (snap) => {
+        setReviews(
+          snap.docs.map((d) => ({
+            ...(d.data() as Omit<ProductReview, 'id'>),
+            id: d.id,
+          })),
+        );
+      },
+      () => {},
+    );
+
     const unsubAuth = onAuthStateChanged(auth, (fbUser) => {
       setUser(
         fbUser
@@ -294,6 +311,7 @@ export default function App() {
       unsubProducts();
       unsubCoupons();
       unsubHero();
+      unsubReviews();
       unsubAuth();
       window.removeEventListener('popstate', onPopState);
     };
@@ -360,6 +378,26 @@ export default function App() {
     () => (activeProductId ? catalog.find((p) => p.id === activeProductId) ?? null : null),
     [catalog, activeProductId],
   );
+
+  const reviewsByProduct = useMemo(() => {
+    const map: Record<string, ProductReview[]> = {};
+    for (const r of reviews) {
+      if (!r.productId) continue;
+      if (!map[r.productId]) map[r.productId] = [];
+      map[r.productId].push(r);
+    }
+    return map;
+  }, [reviews]);
+
+  const reviewStatsByProduct = useMemo(() => {
+    const stats: Record<string, ReviewStats> = {};
+    for (const [pid, list] of Object.entries(reviewsByProduct)) {
+      stats[pid] = computeReviewStats(list);
+    }
+    return stats;
+  }, [reviewsByProduct]);
+
+  const emptyReviewStats: ReviewStats = useMemo(() => computeReviewStats([]), []);
 
   const relatedProducts = useMemo(() => {
     if (!activeProduct) return [];
@@ -984,6 +1022,7 @@ export default function App() {
                     <ProductCard
                       key={p.id}
                       product={p}
+                      ratingStats={reviewStatsByProduct[p.id]}
                       isWishlisted={wishlist.includes(p.id)}
                       onOpen={openProduct}
                       onQuickAdd={(id, sku) => addToCart(id, sku, 1, true)}
@@ -1029,6 +1068,9 @@ export default function App() {
           <ProductDetailView
             product={activeProduct}
             relatedProducts={relatedProducts}
+            reviews={reviewsByProduct[activeProduct.id] || []}
+            ratingStats={reviewStatsByProduct[activeProduct.id] || emptyReviewStats}
+            reviewStatsByProduct={reviewStatsByProduct}
             wishlist={wishlist}
             onBack={() => navigate('store')}
             onOpenProduct={openProduct}
@@ -1080,9 +1122,12 @@ export default function App() {
         {view === 'orders' && (
           <OrdersView
             orders={orders}
+            catalog={catalog}
+            reviews={reviews}
             user={user}
             localOrderIds={localOrderIds}
             onBackToStore={() => navigate('store')}
+            onNotify={notify}
           />
         )}
 
@@ -1098,6 +1143,7 @@ export default function App() {
               products={liveProducts}
               coupons={coupons}
               orders={orders}
+              reviews={reviews}
               heroConfig={heroConfig}
               onBackToStore={() => navigate('store')}
               onSignOut={handleLockAdmin}

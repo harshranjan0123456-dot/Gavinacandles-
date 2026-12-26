@@ -262,6 +262,14 @@ export default function CheckoutView({
       items: lines
         .map((l) => `${l.product.name} [${l.variant.label}] x${l.item.qty}`)
         .join(', '),
+      orderItems: lines.map((l) => ({
+        prodId: l.product.id,
+        sku: l.variant.sku,
+        name: l.product.name,
+        label: l.variant.label,
+        qty: l.item.qty,
+        price: l.variant.price,
+      })),
       status: 'Order Placed',
       date: new Date().toLocaleDateString('en-IN'),
       createdAt: Date.now(),
