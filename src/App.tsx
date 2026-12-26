@@ -46,7 +46,8 @@ function isAdminEmail(email?: string | null): boolean {
   return ADMIN_EMAILS.includes(email.trim().toLowerCase());
 }
 
-const CART_STORAGE_KEY = 'gc_v3_cart';
+const CART_STORAGE_KEY = 'gc_v4_cart';
+const LEGACY_CART_STORAGE_KEY = 'gc_v3_cart';
 const WISHLIST_STORAGE_KEY = 'gc_wishlist';
 const PRODUCTS_CACHE_KEY = 'gc_products_cache';
 const COUPONS_CACHE_KEY = 'gc_coupons_cache';
@@ -87,7 +88,26 @@ export default function App() {
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [user, setUser] = useState<StoreUser | null>(null);
 
-  const [cart, setCart] = useState<CartItem[]>(() => readStorage<CartItem[]>(CART_STORAGE_KEY, []));
+  const [cart, setCart] = useState<CartItem[]>(() => {
+    try {
+      // Remove stale cart saved by the previous version of the site
+      if (localStorage.getItem(LEGACY_CART_STORAGE_KEY) !== null) {
+        localStorage.removeItem(LEGACY_CART_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    const saved = readStorage<unknown>(CART_STORAGE_KEY, []);
+    if (!Array.isArray(saved)) return [];
+    return saved.filter(
+      (item): item is CartItem =>
+        Boolean(item) &&
+        typeof (item as CartItem).prodId === 'string' &&
+        typeof (item as CartItem).sku === 'string' &&
+        typeof (item as CartItem).qty === 'number' &&
+        (item as CartItem).qty > 0,
+    );
+  });
   const [wishlist, setWishlist] = useState<string[]>(() =>
     readStorage<string[]>(WISHLIST_STORAGE_KEY, []),
   );
