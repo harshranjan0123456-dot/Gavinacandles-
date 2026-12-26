@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Minus, Plus, ShoppingBag, Tag, Trash2, Truck, X } from 'lucide-react';
 import type { CartItem, Coupon, Product, ProductVariant } from '../types/store';
-import { FREE_DELIVERY_THRESHOLD } from '../types/store';
 
 interface ResolvedCartLine {
   item: CartItem;
@@ -58,8 +57,6 @@ export default function CartDrawer({
   );
   const discount = matched ? Math.round((subtotal * Number(matched.discountPct)) / 100) : 0;
   const total = Math.max(0, subtotal - discount);
-  const remaining = Math.max(0, FREE_DELIVERY_THRESHOLD - subtotal);
-  const progressPct = Math.min(100, Math.round((subtotal / FREE_DELIVERY_THRESHOLD) * 100));
 
   return (
     <div
@@ -93,26 +90,12 @@ export default function CartDrawer({
           </button>
         </div>
 
-        {/* Free shipping progress */}
+        {/* Free delivery on all orders */}
         {lines.length > 0 && (
           <div className="border-b border-[#e4ddd3] bg-[#f2ede6]/60 px-5 py-3">
-            <div className="flex items-center gap-2 text-xs text-[#1f1a17]">
-              <Truck className="h-3.5 w-3.5 text-[#9c722c] shrink-0" />
-              {remaining > 0 ? (
-                <span className="tabular-nums">
-                  Add <strong className="font-semibold">₹{remaining}</strong> more for free shipping across India.
-                </span>
-              ) : (
-                <span className="font-medium text-[#2e6b3e]">
-                  Complimentary shipping unlocked on your order.
-                </span>
-              )}
-            </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#e4ddd3]">
-              <div
-                className="h-full bg-[#b6893a] transition-all duration-300"
-                style={{ width: `${progressPct}%` }}
-              />
+            <div className="flex items-center gap-2 text-xs text-[#2e6b3e] font-medium">
+              <Truck className="h-3.5 w-3.5 shrink-0" />
+              <span>Free delivery on all orders across India.</span>
             </div>
           </div>
         )}

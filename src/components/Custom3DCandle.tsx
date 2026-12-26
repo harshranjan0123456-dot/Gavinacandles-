@@ -120,7 +120,7 @@ export default function Custom3DCandle({
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -458,18 +458,24 @@ export default function Custom3DCandle({
     io.observe(container);
 
     let frameId = 0;
-    const clock = new THREE.Clock();
+    let lastTime = performance.now();
+    const getDelta = () => {
+      const now = performance.now();
+      const dt = (now - lastTime) / 1000;
+      lastTime = now;
+      return Math.max(0, Math.min(dt, 0.05));
+    };
     let elapsed = 0;
     let flameStrength = 1;
 
     const tick = () => {
       if (disposed) return;
       if (!isVisible && !isSoftwareGl) {
-        clock.getDelta();
+        getDelta();
         frameId = window.setTimeout(tick, 180);
         return;
       }
-      const delta = Math.min(clock.getDelta(), 0.05);
+      const delta = getDelta();
       elapsed += delta;
 
       flameStrength = THREE.MathUtils.damp(flameStrength, litRef.current ? 1 : 0, 7, delta);

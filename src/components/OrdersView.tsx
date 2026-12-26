@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { collection, doc, getDoc, getDocs, query as fsQuery, where } from 'firebase/firestore';
 import { Check, ExternalLink, Package, Search } from 'lucide-react';
+import { db } from '../lib/firebase';
 import type { OrderRecord, StoreUser } from '../types/store';
 import { ORDER_STEPS } from '../types/store';
 
@@ -17,16 +19,101 @@ export default function OrdersView({
   onBackToStore,
 }: OrdersViewProps) {
   const [query, setQuery] = useState('');
+  const [fetchedOrders, setFetchedOrders] = useState<OrderRecord[]>([]);
+  const [searching, setSearching] = useState(false);
 
-  // Privacy-safe filtering: signed-in user sees their email orders + local device orders;
-  // guests see orders placed on this device OR explicit exact lookup by Order ID / Phone.
-  const trimmed = query.trim().toUpperCase();
+  // Privacy-safe loading: fetch only signed-in user's own orders + exact IDs placed on this device
+  useEffect(() => {
+    let active = true;
+    const loadOwn = async () => {
+      const results = new Map<string, OrderRecord>();
+
+      // If orders prop is already populated (admin session), use it directly
+      for (const o of orders) results.set(o.id, o);
+
+      // Fetch orders placed from this device by exact document ID
+      await Promise.all(
+        localOrderIds.slice(0, 10).map(async (id) => {
+          if (results.has(id)) return;
+          try {
+            const snap = await getDoc(doc(db, 'orders', id));
+            if (snap.exists()) {
+              results.set(snap.id, {
+                id: snap.id,
+                ...(snap.data() as Omit<OrderRecord, 'id'>),
+              });
+            }
+          } catch {
+            // Ignore permission/missing doc errors
+          }
+        }),
+      );
+
+      // Fetch orders belonging to the signed-in customer's email
+      if (user?.email) {
+        try {
+          const snap = await getDocs(
+            fsQuery(collection(db, 'orders'), where('email', '==', user.email)),
+          );
+          snap.docs.forEach((d) => {
+            results.set(d.id, {
+              id: d.id,
+              ...(d.data() as Omit<OrderRecord, 'id'>),
+            });
+          });
+        } catch {
+          // Ignore if Firestore rules require index/auth
+        }
+      }
+
+      if (active) {
+        setFetchedOrders(Array.from(results.values()));
+      }
+    };
+
+    loadOwn();
+    return () => {
+      active = false;
+    };
+  }, [orders, user, localOrderIds]);
+
+  const handleLookupById = async () => {
+    const cleanId = query.trim().toUpperCase().replace(/^#/, '');
+    if (!cleanId) return;
+    setSearching(true);
+    try {
+      const snap = await getDoc(doc(db, 'orders', cleanId));
+      if (snap.exists()) {
+        const rec: OrderRecord = {
+          id: snap.id,
+          ...(snap.data() as Omit<OrderRecord, 'id'>),
+        };
+        setFetchedOrders((prev) => [rec, ...prev.filter((o) => o.id !== rec.id)]);
+      }
+    } catch {
+      // Ignore unauthorized lookups
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  // Merge orders from admin prop + private customer fetch
+  const allKnown = new Map<string, OrderRecord>();
+  fetchedOrders.forEach((o) => allKnown.set(o.id, o));
+  orders.forEach((o) => allKnown.set(o.id, o));
+  const combined = Array.from(allKnown.values()).sort(
+    (a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0),
+  );
+
+  const trimmed = query.trim().toUpperCase().replace(/^#/, '');
   const digits = query.replace(/\D/g, '');
 
-  const visibleOrders = orders.filter((o) => {
+  const visibleOrders = combined.filter((o) => {
     if (trimmed) {
       const idMatch = (o.orderId || o.id || '').toUpperCase() === trimmed;
-      const phoneMatch = digits.length >= 10 && (o.phone || '').replace(/\D/g, '').endsWith(digits.slice(-10));
+      const phoneMatch =
+        digits.length >= 10 &&
+        (o.phone || '').replace(/\D/g, '').endsWith(digits.slice(-10));
       return idMatch || phoneMatch;
     }
     const isLocal = localOrderIds.includes(o.orderId || o.id);
@@ -43,24 +130,37 @@ export default function OrdersView({
           </h1>
           <p className="mt-1.5 text-sm text-[#6b6058]">
             {user
-              ? `Showing orders linked to ${user.email}, or search by order ID.`
-              : 'Enter your Order ID (e.g. GC123456) or 10-digit phone number to track your parcel.'}
+              ? `Showing orders linked to ${user.email}, or search by your Order ID.`
+              : 'Enter your exact Order ID (e.g. GC123456) to track your parcel privately.'}
           </p>
         </div>
       </div>
 
       {/* Order Lookup Bar */}
-      <div className="mt-6 flex items-center gap-2">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleLookupById();
+        }}
+        className="mt-6 flex items-center gap-2"
+      >
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8d8278]" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by Order ID or 10-digit mobile number"
+            placeholder="Enter exact Order ID (e.g. GC123456)"
             className="w-full rounded-lg border border-[#e4ddd3] bg-white py-2.5 pl-10 pr-4 text-sm focus:border-[#b6893a] focus:outline-none"
           />
         </div>
+        <button
+          type="submit"
+          disabled={searching || !trimmed}
+          className="rounded-lg bg-[#1f1a17] px-4 py-2.5 text-sm font-medium text-[#faf8f5] hover:bg-[#352d27] disabled:opacity-50"
+        >
+          {searching ? 'Checking...' : 'Track'}
+        </button>
         {query && (
           <button
             type="button"
@@ -70,7 +170,7 @@ export default function OrdersView({
             Clear
           </button>
         )}
-      </div>
+      </form>
 
       {/* Orders List */}
       <div className="mt-8 space-y-5">
@@ -82,7 +182,7 @@ export default function OrdersView({
             </p>
             <p className="mt-1 text-sm text-[#6b6058]">
               {trimmed
-                ? 'Double-check your Order ID or the 10-digit phone number used at checkout.'
+                ? 'Double-check the exact Order ID from your confirmation receipt.'
                 : 'Once you place an order, its live status and Delhivery tracking will appear here.'}
             </p>
             <button

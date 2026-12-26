@@ -27,7 +27,11 @@ export default function ProductCard({
   };
   const off = v0.mrp > v0.price ? Math.round(((v0.mrp - v0.price) / v0.mrp) * 100) : 0;
   const primaryImg = product.images?.[0];
-  const outOfStock = typeof v0.stock === 'number' && v0.stock <= 0;
+  const parsedStock =
+    v0.stock === undefined || v0.stock === null || String(v0.stock).trim() === ''
+      ? null
+      : Number(v0.stock);
+  const outOfStock = parsedStock !== null && Number.isFinite(parsedStock) && parsedStock <= 0;
 
   return (
     <article className="group flex flex-col">

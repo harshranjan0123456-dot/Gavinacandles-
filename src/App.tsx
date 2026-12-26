@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { collection, doc, onSnapshot, orderBy, query, setDoc } from 'firebase/firestore';
 import { ArrowDownRight, Box, Heart, Image as ImageIcon, Lock, Search, X } from 'lucide-react';
 import { auth, db } from './lib/firebase';
@@ -22,7 +22,7 @@ import type {
 import { DEFAULT_HERO_CONFIG } from './types/store';
 import Header from './components/Header';
 import ProductCard from './components/ProductCard';
-import ProductModal from './components/ProductModal';
+import ProductDetailView from './components/ProductDetailView';
 import CartDrawer from './components/CartDrawer';
 import CheckoutView from './components/CheckoutView';
 import OrdersView from './components/OrdersView';
@@ -36,7 +36,16 @@ const Custom3DCandle = lazy(() => import('./components/Custom3DCandle'));
 const SpinViewer360 = lazy(() => import('./components/SpinViewer360'));
 const AdminPanel = lazy(() => import('./components/AdminPanel'));
 
-const ADMIN_KEY = import.meta.env.VITE_ADMIN_PASS || 'gavina2026';
+const ADMIN_EMAILS = (import.meta.env.VITE_ADMIN_EMAIL || 'harshranjan0123456@gmail.com')
+  .split(',')
+  .map((e: string) => e.trim().toLowerCase())
+  .filter(Boolean);
+
+function isAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  return ADMIN_EMAILS.includes(email.trim().toLowerCase());
+}
+
 const CART_STORAGE_KEY = 'gc_v3_cart';
 const WISHLIST_STORAGE_KEY = 'gc_wishlist';
 const PRODUCTS_CACHE_KEY = 'gc_products_cache';
@@ -93,13 +102,18 @@ export default function App() {
   const [sortBy, setSortBy] = useState<SortOption>('featured');
   const [showSavedOnly, setShowSavedOnly] = useState(false);
 
-  // Modals / Drawers
-  const [activeProduct, setActiveProduct] = useState<Product | null>(null);
+  // Full-page product detail & Drawers
+  const [activeProductId, setActiveProductId] = useState<string | null>(() => {
+    const pid = new URLSearchParams(window.location.search).get('product');
+    return pid || null;
+  });
   const [cartOpen, setCartOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [adminLoginOpen, setAdminLoginOpen] = useState(false);
-  const [adminUnlocked, setAdminUnlocked] = useState(false);
+  const [adminEmailInput, setAdminEmailInput] = useState('');
   const [adminPassInput, setAdminPassInput] = useState('');
+  const [adminAuthLoading, setAdminAuthLoading] = useState(false);
+  const [adminAuthError, setAdminAuthError] = useState('');
 
   // Toasts
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -155,19 +169,6 @@ export default function App() {
       () => {},
     );
 
-    const unsubOrders = onSnapshot(
-      query(collection(db, 'orders'), orderBy('createdAt', 'desc')),
-      (snap) => {
-        setOrders(
-          snap.docs.map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<OrderRecord, 'id'>),
-          })),
-        );
-      },
-      () => {},
-    );
-
     const unsubHero = onSnapshot(
       doc(db, 'settings', 'hero'),
       (snap) => {
@@ -200,20 +201,62 @@ export default function App() {
             }
           : null,
       );
+      if (!fbUser || !isAdminEmail(fbUser.email)) {
+        setView((prev) => (prev === 'admin' ? 'store' : prev));
+        setOrders([]);
+      }
     });
 
-    if (new URLSearchParams(window.location.search).get('admin') === '1') {
-      setAdminLoginOpen(true);
+    const params = new URLSearchParams(window.location.search);
+    const initialPid = params.get('product');
+    if (initialPid) {
+      setActiveProductId(initialPid);
+      setView('product');
     }
+
+    const onPopState = () => {
+      const pid = new URLSearchParams(window.location.search).get('product');
+      if (pid) {
+        setActiveProductId(pid);
+        setView('product');
+      } else {
+        setActiveProductId(null);
+        setView((prev) => (prev === 'product' ? 'store' : prev));
+      }
+    };
+    window.addEventListener('popstate', onPopState);
 
     return () => {
       unsubProducts();
       unsubCoupons();
-      unsubOrders();
       unsubHero();
       unsubAuth();
+      window.removeEventListener('popstate', onPopState);
     };
   }, []);
+
+  const adminUnlocked = Boolean(user && isAdminEmail(user.email));
+
+  // Only subscribe to the full orders collection when verified admin is signed in
+  useEffect(() => {
+    if (!adminUnlocked) {
+      setOrders([]);
+      return;
+    }
+    const unsubOrders = onSnapshot(
+      query(collection(db, 'orders'), orderBy('createdAt', 'desc')),
+      (snap) => {
+        setOrders(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<OrderRecord, 'id'>),
+          })),
+        );
+      },
+      () => {},
+    );
+    return () => unsubOrders();
+  }, [adminUnlocked]);
 
   // Persist cart & sync to Firestore when signed in
   useEffect(() => {
@@ -241,6 +284,22 @@ export default function App() {
 
   // Display live Firestore products when available; otherwise show curated showcase candles
   const catalog = liveProducts.length > 0 ? liveProducts : SHOWCASE_PRODUCTS;
+
+  const activeProduct = useMemo(
+    () => (activeProductId ? catalog.find((p) => p.id === activeProductId) ?? null : null),
+    [catalog, activeProductId],
+  );
+
+  const relatedProducts = useMemo(() => {
+    if (!activeProduct) return [];
+    const sameCat = catalog.filter(
+      (p) => p.id !== activeProduct.id && p.category && p.category === activeProduct.category,
+    );
+    const others = catalog.filter(
+      (p) => p.id !== activeProduct.id && (!p.category || p.category !== activeProduct.category),
+    );
+    return [...sameCat, ...others].slice(0, 3);
+  }, [catalog, activeProduct]);
 
   const bannerCoupons = useMemo(
     () => coupons.filter((c) => c.showBanner && c.active !== false),
@@ -369,10 +428,35 @@ export default function App() {
     });
   };
 
+  const syncProductUrl = (productId: string | null) => {
+    try {
+      const url = new URL(window.location.href);
+      if (productId) {
+        url.searchParams.set('product', productId);
+      } else {
+        url.searchParams.delete('product');
+      }
+      window.history.pushState({}, '', url.toString());
+    } catch {
+      // Ignore history API errors in restricted iframes
+    }
+  };
+
+  const openProduct = (product: Product) => {
+    setActiveProductId(product.id);
+    setView('product');
+    syncProductUrl(product.id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const navigate = (nextView: AppView) => {
     if (nextView === 'admin' && !adminUnlocked) {
       setAdminLoginOpen(true);
       return;
+    }
+    if (nextView !== 'product') {
+      setActiveProductId(null);
+      syncProductUrl(null);
     }
     setView(nextView);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -380,6 +464,8 @@ export default function App() {
 
   const scrollToCollection = () => {
     if (view !== 'store') {
+      setActiveProductId(null);
+      syncProductUrl(null);
       setView('store');
       window.setTimeout(() => {
         collectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -391,6 +477,8 @@ export default function App() {
 
   const scrollToStudio = () => {
     if (view !== 'store') {
+      setActiveProductId(null);
+      syncProductUrl(null);
       setView('store');
       window.setTimeout(() => {
         studioRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -400,18 +488,52 @@ export default function App() {
     }
   };
 
-  const verifyAdminPassword = (e: React.FormEvent) => {
+  const verifyAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (adminPassInput.trim() === ADMIN_KEY) {
-      setAdminUnlocked(true);
+    const emailClean = adminEmailInput.trim().toLowerCase();
+    if (!emailClean || !adminPassInput) {
+      setAdminAuthError('Enter your authorized admin email and password.');
+      return;
+    }
+    if (!isAdminEmail(emailClean)) {
+      setAdminAuthError('This email is not authorized for Seller Panel access.');
+      return;
+    }
+    setAdminAuthLoading(true);
+    setAdminAuthError('');
+    try {
+      await signInWithEmailAndPassword(auth, emailClean, adminPassInput);
       setAdminLoginOpen(false);
       setAdminPassInput('');
       setView('admin');
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      notify('Seller panel unlocked.', 'success');
-    } else {
-      notify('Incorrect password.', 'error');
+      notify('Seller panel unlocked securely.', 'success');
+    } catch {
+      setAdminAuthError('Invalid email or password. Please verify your Firebase Auth credentials.');
+    } finally {
+      setAdminAuthLoading(false);
     }
+  };
+
+  const openSellerAccess = () => {
+    setAdminAuthError('');
+    if (adminUnlocked) {
+      setView('admin');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    setAdminLoginOpen(true);
+  };
+
+  const handleLockAdmin = async () => {
+    try {
+      await signOut(auth);
+    } catch {
+      // Ignore sign-out errors
+    }
+    setView('store');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    notify('Seller panel locked and signed out.', 'info');
   };
 
   const activePresetMeta =
@@ -454,7 +576,7 @@ export default function App() {
 
   const handleHeroPrimaryCta = () => {
     if (featuredHeroProduct) {
-      setActiveProduct(featuredHeroProduct);
+      openProduct(featuredHeroProduct);
     } else {
       scrollToCollection();
     }
@@ -772,7 +894,7 @@ export default function App() {
                       key={p.id}
                       product={p}
                       isWishlisted={wishlist.includes(p.id)}
-                      onOpen={setActiveProduct}
+                      onOpen={openProduct}
                       onQuickAdd={(id, sku) => addToCart(id, sku, 1, true)}
                       onToggleWishlist={toggleWishlist}
                     />
@@ -810,6 +932,42 @@ export default function App() {
               </div>
             </section>
           </>
+        )}
+
+        {view === 'product' && activeProduct && (
+          <ProductDetailView
+            product={activeProduct}
+            relatedProducts={relatedProducts}
+            wishlist={wishlist}
+            onBack={() => navigate('store')}
+            onOpenProduct={openProduct}
+            onAddToCart={(id, sku, qty) => addToCart(id, sku, qty, true)}
+            onBuyNow={buyNow}
+            onToggleWishlist={toggleWishlist}
+            onNotify={notify}
+          />
+        )}
+
+        {view === 'product' && !activeProduct && (
+          <div className="mx-auto max-w-xl px-4 py-24 text-center">
+            <h1 className="font-display text-3xl font-semibold text-[#1f1a17]">
+              {productsLoaded ? 'Candle not found' : 'Loading candle...'}
+            </h1>
+            {productsLoaded && (
+              <>
+                <p className="mt-2 text-sm text-[#6b6058]">
+                  This product may have been removed or updated.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => navigate('store')}
+                  className="mt-6 rounded-lg bg-[#1f1a17] px-5 py-2.5 text-sm font-medium text-[#faf8f5]"
+                >
+                  Back to Collection
+                </button>
+              </>
+            )}
+          </div>
         )}
 
         {view === 'checkout' && (
@@ -851,6 +1009,7 @@ export default function App() {
               orders={orders}
               heroConfig={heroConfig}
               onBackToStore={() => navigate('store')}
+              onSignOut={handleLockAdmin}
               onNotify={notify}
             />
           </Suspense>
@@ -859,17 +1018,7 @@ export default function App() {
 
       <Footer
         onNavigate={navigate}
-        onSecretAdminTrigger={() => setAdminLoginOpen(true)}
-      />
-
-      {/* Product Detail Modal */}
-      <ProductModal
-        product={activeProduct}
-        isWishlisted={activeProduct ? wishlist.includes(activeProduct.id) : false}
-        onClose={() => setActiveProduct(null)}
-        onAddToCart={(id, sku, qty) => addToCart(id, sku, qty, true)}
-        onBuyNow={buyNow}
-        onToggleWishlist={toggleWishlist}
+        onSecretAdminTrigger={openSellerAccess}
       />
 
       {/* Slide-Over Shopping Bag Drawer */}
@@ -901,7 +1050,7 @@ export default function App() {
         onNotify={notify}
       />
 
-      {/* Secret Seller Unlock Modal */}
+      {/* Secret Seller Unlock Modal (Server-Verified Firebase Auth) */}
       {adminLoginOpen && (
         <div
           className="fixed inset-0 z-[105] flex items-center justify-center bg-[#14110f]/65 p-4 animate-fade-in"
@@ -913,8 +1062,8 @@ export default function App() {
           }}
         >
           <form
-            onSubmit={verifyAdminPassword}
-            className="relative w-full max-w-sm rounded-2xl border border-[#e4ddd3] bg-[#faf8f5] p-6 shadow-2xl"
+            onSubmit={verifyAdminLogin}
+            className="relative w-full max-w-sm rounded-2xl border border-[#e4ddd3] bg-[#faf8f5] p-6 shadow-2xl space-y-3"
           >
             <button
               type="button"
@@ -926,25 +1075,51 @@ export default function App() {
             </button>
             <div className="flex items-center gap-2 text-[#1f1a17]">
               <Lock className="h-4 w-4 text-[#b6893a]" />
-              <h2 className="font-display text-2xl font-semibold">Seller Access</h2>
+              <h2 className="font-display text-2xl font-semibold">Seller Sign In</h2>
             </div>
-            <p className="mt-1 text-xs text-[#6b6058]">
-              Enter your seller password to manage catalog, coupons, and orders.
+            <p className="text-xs text-[#6b6058]">
+              Sign in with your authorized Firebase admin account to manage products, orders, and storefront settings.
             </p>
-            <input
-              type="password"
-              required
-              autoFocus
-              value={adminPassInput}
-              onChange={(e) => setAdminPassInput(e.target.value)}
-              placeholder="Admin password"
-              className="mt-4 w-full rounded-lg border border-[#e4ddd3] bg-white px-3 py-2.5 text-sm focus:border-[#b6893a] focus:outline-none"
-            />
+            <div>
+              <label htmlFor="adm-email" className="block text-xs font-medium text-[#1f1a17] mb-1">
+                Admin Email
+              </label>
+              <input
+                id="adm-email"
+                type="email"
+                required
+                autoFocus
+                autoComplete="email"
+                value={adminEmailInput}
+                onChange={(e) => setAdminEmailInput(e.target.value)}
+                placeholder="you@gavinacandles.com"
+                className="w-full rounded-lg border border-[#e4ddd3] bg-white px-3 py-2.5 text-sm focus:border-[#b6893a] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label htmlFor="adm-pass" className="block text-xs font-medium text-[#1f1a17] mb-1">
+                Password
+              </label>
+              <input
+                id="adm-pass"
+                type="password"
+                required
+                autoComplete="current-password"
+                value={adminPassInput}
+                onChange={(e) => setAdminPassInput(e.target.value)}
+                placeholder="Firebase account password"
+                className="w-full rounded-lg border border-[#e4ddd3] bg-white px-3 py-2.5 text-sm focus:border-[#b6893a] focus:outline-none"
+              />
+            </div>
+            {adminAuthError && (
+              <p className="text-xs text-red-700">{adminAuthError}</p>
+            )}
             <button
               type="submit"
-              className="mt-3 w-full rounded-lg bg-[#1f1a17] py-2.5 text-sm font-medium text-[#faf8f5] hover:bg-[#352d27]"
+              disabled={adminAuthLoading}
+              className="w-full rounded-lg bg-[#1f1a17] py-2.5 text-sm font-medium text-[#faf8f5] hover:bg-[#352d27] disabled:opacity-60 transition-colors"
             >
-              Unlock Dashboard
+              {adminAuthLoading ? 'Verifying...' : 'Sign In Securely'}
             </button>
           </form>
         </div>

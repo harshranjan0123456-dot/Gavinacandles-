@@ -13,6 +13,7 @@ import {
   Box,
   Image as ImageIcon,
   ImagePlus,
+  LogOut,
   Pencil,
   Pin,
   Plus,
@@ -39,6 +40,7 @@ interface AdminPanelProps {
   orders: OrderRecord[];
   heroConfig: HeroConfig;
   onBackToStore: () => void;
+  onSignOut?: () => void;
   onNotify: (msg: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
@@ -84,6 +86,7 @@ export default function AdminPanel({
   orders,
   heroConfig,
   onBackToStore,
+  onSignOut,
   onNotify,
 }: AdminPanelProps) {
   const [tab, setTab] = useState<AdminTab>('hero');
@@ -117,6 +120,9 @@ export default function AdminPanel({
   const [price, setPrice] = useState('');
   const [stock, setStock] = useState('');
   const [variants, setVariants] = useState<ProductVariant[]>([]);
+  const [editingDocId, setEditingDocId] = useState<string | null>(null);
+  const [quickStockDrafts, setQuickStockDrafts] = useState<Record<string, string>>({});
+  const [savingStockKey, setSavingStockKey] = useState<string | null>(null);
 
   // Coupon form state
   const [offerName, setOfferName] = useState('');
@@ -174,6 +180,7 @@ export default function AdminPanel({
     setPrice('');
     setStock('');
     setVariants([]);
+    setEditingDocId(null);
     setStep(1);
   };
 
@@ -204,6 +211,11 @@ export default function AdminPanel({
     });
   };
 
+  const sanitizeStock = (val: unknown): number => {
+    const n = Math.floor(Number(val));
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  };
+
   const handleSaveProduct = async () => {
     const cleanSku = sku.trim();
     const cleanName = name.trim();
@@ -214,17 +226,44 @@ export default function AdminPanel({
     }
     const baseMrp = Number(mrp) || 0;
     const basePrice = Number(price) || 0;
-    const baseStock = Number(stock) || 0;
+    const baseStock = sanitizeStock(stock);
+    const hasStep2Stock = stock.trim() !== '';
 
-    let finalVariants = variants
-      .map((v) => ({
-        sku: (v.sku || cleanSku).trim(),
-        label: (v.label || 'Standard').trim(),
-        mrp: Number(v.mrp) || baseMrp || basePrice,
-        price: Number(v.price) || basePrice,
-        stock: Number(v.stock) || 0,
-      }))
-      .filter((v) => v.price > 0);
+    let finalVariants: ProductVariant[];
+
+    if (variants.length === 1) {
+      // Single-variant product: always let Step 2 price/MRP/stock apply so editing in Step 2 saves cleanly
+      const v0 = variants[0];
+      const resolvedPrice = basePrice > 0 ? basePrice : Number(v0.price) || 0;
+      const resolvedMrp = baseMrp > 0 ? baseMrp : Number(v0.mrp) || resolvedPrice;
+      const resolvedStock = hasStep2Stock ? baseStock : sanitizeStock(v0.stock);
+      finalVariants =
+        resolvedPrice > 0
+          ? [
+              {
+                ...v0,
+                sku: (v0.sku || cleanSku).trim(),
+                label: (v0.label || netQty.trim() || 'Standard').trim(),
+                mrp: resolvedMrp || resolvedPrice,
+                price: resolvedPrice,
+                stock: resolvedStock,
+              },
+            ]
+          : [];
+    } else if (variants.length > 1) {
+      finalVariants = variants
+        .map((v) => ({
+          ...v,
+          sku: (v.sku || cleanSku).trim(),
+          label: (v.label || 'Standard').trim(),
+          mrp: Number(v.mrp) || baseMrp || basePrice,
+          price: Number(v.price) || basePrice,
+          stock: sanitizeStock(v.stock),
+        }))
+        .filter((v) => v.price > 0);
+    } else {
+      finalVariants = [];
+    }
 
     if (finalVariants.length === 0) {
       if (basePrice <= 0) {
@@ -243,9 +282,10 @@ export default function AdminPanel({
       ];
     }
 
+    const targetDocId = editingDocId || cleanSku;
     setSaving(true);
     try {
-      await setDoc(doc(db, 'products', cleanSku), {
+      await setDoc(doc(db, 'products', targetDocId), {
         sku: cleanSku,
         parentSku: cleanSku,
         name: cleanName,
@@ -273,7 +313,36 @@ export default function AdminPanel({
     }
   };
 
+  const handleQuickSaveStock = async (p: Product, variantIdx: number) => {
+    const key = `${p.id}__${variantIdx}`;
+    const currentVariant = p.variants?.[variantIdx];
+    if (!currentVariant) return;
+    const rawDraft = quickStockDrafts[key];
+    const nextQty = sanitizeStock(rawDraft !== undefined ? rawDraft : currentVariant.stock);
+    const updatedVariants = (p.variants || []).map((v, idx) =>
+      idx === variantIdx ? { ...v, stock: nextQty } : { ...v },
+    );
+    setSavingStockKey(key);
+    try {
+      await updateDoc(doc(db, 'products', p.id), {
+        variants: updatedVariants,
+        updatedAt: Date.now(),
+      });
+      setQuickStockDrafts((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      onNotify(`Stock updated to ${nextQty} for "${p.name}".`, 'success');
+    } catch {
+      onNotify('Could not update stock. Check Firestore permissions.', 'error');
+    } finally {
+      setSavingStockKey(null);
+    }
+  };
+
   const handleEditProduct = (p: Product) => {
+    setEditingDocId(p.id);
     setSku(p.parentSku || p.sku || p.id);
     setName(p.name || '');
     setCategory(p.category || '');
@@ -291,8 +360,12 @@ export default function AdminPanel({
     const v0 = p.variants?.[0];
     setMrp(v0?.mrp ? String(v0.mrp) : '');
     setPrice(v0?.price ? String(v0.price) : '');
-    setStock(v0?.stock !== undefined ? String(v0.stock) : '');
-    setVariants(Array.isArray(p.variants) ? p.variants.map((v) => ({ ...v })) : []);
+    setStock(v0?.stock !== undefined ? String(sanitizeStock(v0.stock)) : '0');
+    setVariants(
+      Array.isArray(p.variants)
+        ? p.variants.map((v) => ({ ...v, stock: sanitizeStock(v.stock) }))
+        : [],
+    );
     setStep(1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -440,13 +513,25 @@ export default function AdminPanel({
             Manage products, variants, coupons, orders, and Delhivery tracking.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onBackToStore}
-          className="rounded-lg border border-[#e4ddd3] px-4 py-2 text-sm font-medium text-[#1f1a17] hover:bg-[#f2ede6]"
-        >
-          Back to Storefront
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onBackToStore}
+            className="rounded-lg border border-[#e4ddd3] px-4 py-2 text-sm font-medium text-[#1f1a17] hover:bg-[#f2ede6]"
+          >
+            Back to Storefront
+          </button>
+          {onSignOut && (
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 transition-colors"
+            >
+              <LogOut className="h-4 w-4" />
+              Lock &amp; Sign Out
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Overview Stats */}
@@ -990,8 +1075,15 @@ export default function AdminPanel({
                     <label className="block text-xs font-medium text-[#1f1a17] mb-1">MRP (₹) *</label>
                     <input
                       type="number"
+                      min={0}
                       value={mrp}
-                      onChange={(e) => setMrp(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setMrp(val);
+                        if (variants.length === 1) {
+                          setVariants((prev) => [{ ...prev[0], mrp: Number(val) || 0 }]);
+                        }
+                      }}
                       className="w-full rounded-lg border border-[#e4ddd3] px-3 py-2 text-sm tabular-nums"
                     />
                   </div>
@@ -1001,23 +1093,74 @@ export default function AdminPanel({
                     </label>
                     <input
                       type="number"
+                      min={0}
                       value={price}
-                      onChange={(e) => setPrice(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPrice(val);
+                        if (variants.length === 1) {
+                          setVariants((prev) => [{ ...prev[0], price: Number(val) || 0 }]);
+                        }
+                      }}
                       className="w-full rounded-lg border border-[#e4ddd3] px-3 py-2 text-sm tabular-nums"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-[#1f1a17] mb-1">
-                      Stock Qty *
+                      {variants.length > 1 ? 'Base Stock Qty' : 'Stock Qty *'}
                     </label>
                     <input
                       type="number"
+                      min={0}
                       value={stock}
-                      onChange={(e) => setStock(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setStock(val);
+                        if (variants.length === 1) {
+                          setVariants((prev) => [{ ...prev[0], stock: sanitizeStock(val) }]);
+                        }
+                      }}
                       className="w-full rounded-lg border border-[#e4ddd3] px-3 py-2 text-sm tabular-nums"
                     />
                   </div>
                 </div>
+
+                {variants.length > 1 && (
+                  <div className="rounded-lg border border-[#e4ddd3] bg-[#faf8f5] p-3.5 space-y-2.5">
+                    <p className="text-xs font-medium text-[#1f1a17]">
+                      This product has {variants.length} variants — update each variant&apos;s stock directly below:
+                    </p>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {variants.map((v, idx) => (
+                        <div
+                          key={`${v.sku}-${idx}`}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-[#e4ddd3] bg-white px-3 py-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-medium text-[#1f1a17]">
+                              {v.label || `Variant ${idx + 1}`}
+                            </p>
+                            <p className="text-[11px] text-[#6b6058] tabular-nums">₹{v.price}</p>
+                          </div>
+                          <input
+                            type="number"
+                            min={0}
+                            aria-label={`Stock for ${v.label}`}
+                            value={Number.isFinite(v.stock) ? String(v.stock) : '0'}
+                            onChange={(e) => {
+                              const nextQty = sanitizeStock(e.target.value);
+                              setVariants((prev) =>
+                                prev.map((row, i) => (i === idx ? { ...row, stock: nextQty } : row)),
+                              );
+                            }}
+                            className="w-20 rounded border border-[#e4ddd3] px-2 py-1 text-xs tabular-nums focus:border-[#b6893a] focus:outline-none"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
@@ -1102,15 +1245,16 @@ export default function AdminPanel({
                     />
                     <input
                       type="number"
+                      min={0}
                       placeholder="Stock"
-                      value={v.stock || ''}
-                      onChange={(e) =>
+                      value={Number.isFinite(v.stock) ? String(v.stock) : '0'}
+                      onChange={(e) => {
+                        const nextQty = sanitizeStock(e.target.value);
                         setVariants((prev) =>
-                          prev.map((row, i) =>
-                            i === idx ? { ...row, stock: Number(e.target.value) } : row,
-                          ),
-                        )
-                      }
+                          prev.map((row, i) => (i === idx ? { ...row, stock: nextQty } : row)),
+                        );
+                        if (idx === 0) setStock(String(nextQty));
+                      }}
                       className="rounded-lg border border-[#e4ddd3] px-2.5 py-2 text-xs tabular-nums"
                     />
                     <button
@@ -1191,7 +1335,55 @@ export default function AdminPanel({
                         <p className="text-xs text-[#6b6058] tabular-nums">{p.parentSku || p.sku}</p>
                       </td>
                       <td className="px-4 py-3 text-xs text-[#4f4640] tabular-nums">
-                        {(p.variants || []).map((v) => `${v.label}: ₹${v.price} (${v.stock})`).join(' · ')}
+                        <div className="space-y-1.5 min-w-[230px]">
+                          {(p.variants || []).map((v, vIdx) => {
+                            const key = `${p.id}__${vIdx}`;
+                            const draftVal =
+                              quickStockDrafts[key] !== undefined
+                                ? quickStockDrafts[key]
+                                : String(sanitizeStock(v.stock));
+                            const isDirty =
+                              quickStockDrafts[key] !== undefined &&
+                              sanitizeStock(quickStockDrafts[key]) !== sanitizeStock(v.stock);
+                            const isOut = sanitizeStock(v.stock) <= 0;
+                            return (
+                              <div key={v.sku || vIdx} className="flex items-center gap-2">
+                                <span className="min-w-[84px] truncate font-medium text-[#1f1a17]">
+                                  {v.label} · ₹{v.price}
+                                </span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={draftVal}
+                                  aria-label={`Stock for ${p.name} ${v.label}`}
+                                  onChange={(e) =>
+                                    setQuickStockDrafts((prev) => ({
+                                      ...prev,
+                                      [key]: e.target.value,
+                                    }))
+                                  }
+                                  className={`w-16 rounded border px-1.5 py-1 text-xs tabular-nums focus:border-[#b6893a] focus:outline-none ${
+                                    isOut
+                                      ? 'border-red-300 bg-red-50 text-red-700'
+                                      : 'border-[#e4ddd3] bg-white text-[#1f1a17]'
+                                  }`}
+                                />
+                                <button
+                                  type="button"
+                                  disabled={!isDirty || savingStockKey === key}
+                                  onClick={() => handleQuickSaveStock(p, vIdx)}
+                                  className={`rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+                                    isDirty
+                                      ? 'bg-[#1f1a17] text-[#faf8f5] hover:bg-[#352d27]'
+                                      : 'border border-[#e4ddd3] text-[#8d8278] opacity-60 cursor-default'
+                                  }`}
+                                >
+                                  {savingStockKey === key ? '...' : 'Update'}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <button

@@ -1,8 +1,26 @@
 import { useState } from 'react';
 import { doc, setDoc } from 'firebase/firestore';
-import { ArrowLeft, CheckCircle2, Lock, Minus, Plus, ShieldCheck, Tag, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  CheckCircle2,
+  Lock,
+  Minus,
+  Plus,
+  ShieldCheck,
+  Tag,
+  Trash2,
+} from 'lucide-react';
 import { db } from '../lib/firebase';
 import { getRazorpayKeyId, loadRazorpayScript } from '../lib/razorpay';
+import {
+  isValidIndianPhone,
+  isValidIndianPincode,
+  normalizeIndianPhone,
+  normalizeIndianPincode,
+  VALID_INDIA_REGION_NAMES,
+} from '../data/indiaRegions';
+import SearchableStateSelect from './SearchableStateSelect';
 import type {
   CartItem,
   Coupon,
@@ -57,6 +75,43 @@ export default function CheckoutView({
   const [couponInput, setCouponInput] = useState(appliedCoupon);
   const [submitting, setSubmitting] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState<OrderRecord | null>(null);
+  const [submittedOnce, setSubmittedOnce] = useState(false);
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+
+  const markTouched = (field: string) =>
+    setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
+
+  const cleanPhone = normalizeIndianPhone(phone);
+  const cleanPin = normalizeIndianPincode(pincode);
+
+  const errors: Record<string, string> = {};
+  if (name.trim().length < 2) {
+    errors.name = 'Enter your full name (min 2 characters).';
+  }
+  if (cleanPhone.length === 0) {
+    errors.phone = 'Enter your 10-digit mobile number.';
+  } else if (!isValidIndianPhone(cleanPhone)) {
+    errors.phone = 'Enter a valid 10-digit Indian mobile number starting with 6–9.';
+  }
+  if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    errors.email = 'Enter a valid email address or leave it blank.';
+  }
+  if (cleanPin.length === 0) {
+    errors.pincode = 'Enter your 6-digit pincode.';
+  } else if (!isValidIndianPincode(cleanPin)) {
+    errors.pincode = 'Indian pincode must be exact 6 digits and cannot start with 0.';
+  }
+  if (city.trim().length < 2) {
+    errors.city = 'Enter your city or district name.';
+  }
+  if (addr1.trim().length < 5) {
+    errors.addr1 = 'Enter complete house / flat / street address.';
+  }
+  if (!stateName || !VALID_INDIA_REGION_NAMES.has(stateName)) {
+    errors.stateName = 'Select a valid Indian State or Union Territory.';
+  }
+
+  const showErr = (field: string) => (submittedOnce || touched[field] ? errors[field] : '');
 
   const subtotal = lines.reduce((sum, l) => sum + l.variant.price * l.item.qty, 0);
   const activeCoupons = coupons.filter((c) => c.active !== false);
@@ -148,11 +203,25 @@ export default function CheckoutView({
 
   const handlePay = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanPhone = phone.replace(/\D/g, '');
-    const cleanPin = pincode.replace(/\D/g, '');
+    setSubmittedOnce(true);
 
-    if (!name.trim() || cleanPhone.length < 10 || cleanPin.length !== 6 || !city.trim() || !stateName.trim() || !addr1.trim()) {
-      onNotify('Please complete name, 10-digit phone, 6-digit pincode, city, state, and address.', 'error');
+    const orderedFields: { key: string; id: string }[] = [
+      { key: 'name', id: 'chk-name' },
+      { key: 'phone', id: 'chk-phone' },
+      { key: 'email', id: 'chk-email' },
+      { key: 'pincode', id: 'chk-pin' },
+      { key: 'city', id: 'chk-city' },
+      { key: 'addr1', id: 'chk-addr' },
+      { key: 'stateName', id: 'chk-state' },
+    ];
+    const firstInvalid = orderedFields.find((f) => Boolean(errors[f.key]));
+    if (firstInvalid) {
+      const el = document.getElementById(firstInvalid.id);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus();
+      }
+      onNotify(errors[firstInvalid.key], 'error');
       return;
     }
 
@@ -165,7 +234,11 @@ export default function CheckoutView({
     }
 
     const orderId = 'GC' + Date.now().toString().slice(-6);
-    const address = [addr1.trim(), landmark.trim() ? `Near: ${landmark.trim()}` : '', `${city.trim()}, ${stateName.trim()} - ${cleanPin}`]
+    const address = [
+      addr1.trim(),
+      landmark.trim() ? `Near: ${landmark.trim()}` : '',
+      `${city.trim()}, ${stateName.trim()} - ${cleanPin}, India`,
+    ]
       .filter(Boolean)
       .join(', ');
 
@@ -250,11 +323,19 @@ export default function CheckoutView({
 
       <h1 className="mt-4 font-display text-4xl font-semibold text-[#1f1a17]">Checkout</h1>
 
-      <form onSubmit={handlePay} className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12 items-start">
+      <form
+        noValidate
+        onSubmit={handlePay}
+        className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12 items-start"
+      >
         {/* Left: Shipping & Payment Form */}
         <div className="lg:col-span-7 space-y-6">
           <div className="rounded-xl border border-[#e4ddd3] bg-white p-6">
-            <h2 className="text-lg font-semibold text-[#1f1a17]">Delivery Details</h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-lg font-semibold text-[#1f1a17]">Delivery Details</h2>
+              <span className="text-xs text-[#6b6058]">Shipping across India</span>
+            </div>
+
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="chk-name" className="block text-xs font-medium text-[#1f1a17] mb-1.5">
@@ -263,27 +344,58 @@ export default function CheckoutView({
                 <input
                   id="chk-name"
                   type="text"
-                  required
+                  autoComplete="name"
                   value={name}
+                  onBlur={() => markTouched('name')}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full rounded-lg border border-[#e4ddd3] px-3 py-2.5 text-sm focus:border-[#b6893a] focus:outline-none"
+                  className={`w-full rounded-lg border px-3 py-2.5 text-sm focus:outline-none ${
+                    showErr('name')
+                      ? 'border-red-400 focus:border-red-500'
+                      : 'border-[#e4ddd3] focus:border-[#b6893a]'
+                  }`}
                 />
+                {showErr('name') && (
+                  <p className="mt-1 text-[11px] text-red-600">{showErr('name')}</p>
+                )}
               </div>
+
               <div>
                 <label htmlFor="chk-phone" className="block text-xs font-medium text-[#1f1a17] mb-1.5">
-                  Phone Number *
+                  Mobile Number *
                 </label>
-                <input
-                  id="chk-phone"
-                  type="tel"
-                  required
-                  maxLength={10}
-                  placeholder="10-digit mobile"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="w-full rounded-lg border border-[#e4ddd3] px-3 py-2.5 text-sm tabular-nums focus:border-[#b6893a] focus:outline-none"
-                />
+                <div
+                  className={`flex items-center overflow-hidden rounded-lg border bg-white transition-colors ${
+                    showErr('phone')
+                      ? 'border-red-400 focus-within:border-red-500'
+                      : isValidIndianPhone(cleanPhone)
+                        ? 'border-[#2e6b3e]/60 focus-within:border-[#2e6b3e]'
+                        : 'border-[#e4ddd3] focus-within:border-[#b6893a]'
+                  }`}
+                >
+                  <span className="border-r border-[#e4ddd3] bg-[#faf8f5] px-3 py-2.5 text-sm font-medium text-[#4f4640] select-none tabular-nums">
+                    +91
+                  </span>
+                  <input
+                    id="chk-phone"
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="tel-national"
+                    maxLength={10}
+                    placeholder="10-digit mobile"
+                    value={cleanPhone}
+                    onBlur={() => markTouched('phone')}
+                    onChange={(e) => setPhone(normalizeIndianPhone(e.target.value))}
+                    className="w-full px-3 py-2.5 text-sm tabular-nums focus:outline-none"
+                  />
+                  {isValidIndianPhone(cleanPhone) && (
+                    <Check className="mr-2.5 h-4 w-4 shrink-0 text-[#2e6b3e]" />
+                  )}
+                </div>
+                {showErr('phone') && (
+                  <p className="mt-1 text-[11px] text-red-600">{showErr('phone')}</p>
+                )}
               </div>
+
               <div className="sm:col-span-2">
                 <label htmlFor="chk-email" className="block text-xs font-medium text-[#1f1a17] mb-1.5">
                   Email (optional, for order updates)
@@ -291,40 +403,86 @@ export default function CheckoutView({
                 <input
                   id="chk-email"
                   type="email"
+                  autoComplete="email"
                   placeholder="you@example.com"
                   value={email}
+                  onBlur={() => markTouched('email')}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-lg border border-[#e4ddd3] px-3 py-2.5 text-sm focus:border-[#b6893a] focus:outline-none"
+                  className={`w-full rounded-lg border px-3 py-2.5 text-sm focus:outline-none ${
+                    showErr('email')
+                      ? 'border-red-400 focus:border-red-500'
+                      : 'border-[#e4ddd3] focus:border-[#b6893a]'
+                  }`}
                 />
+                {showErr('email') && (
+                  <p className="mt-1 text-[11px] text-red-600">{showErr('email')}</p>
+                )}
               </div>
+
               <div>
-                <label htmlFor="chk-pin" className="block text-xs font-medium text-[#1f1a17] mb-1.5">
-                  Pincode *
-                </label>
-                <input
-                  id="chk-pin"
-                  type="text"
-                  required
-                  maxLength={6}
-                  placeholder="6-digit pincode"
-                  value={pincode}
-                  onChange={(e) => setPincode(e.target.value)}
-                  className="w-full rounded-lg border border-[#e4ddd3] px-3 py-2.5 text-sm tabular-nums focus:border-[#b6893a] focus:outline-none"
-                />
+                <div className="flex items-center justify-between mb-1.5">
+                  <label htmlFor="chk-pin" className="block text-xs font-medium text-[#1f1a17]">
+                    Pincode *
+                  </label>
+                  <span
+                    className={`text-[11px] tabular-nums ${
+                      isValidIndianPincode(cleanPin) ? 'text-[#2e6b3e] font-medium' : 'text-[#8d8278]'
+                    }`}
+                  >
+                    {cleanPin.length}/6
+                  </span>
+                </div>
+                <div className="relative">
+                  <input
+                    id="chk-pin"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="postal-code"
+                    maxLength={6}
+                    placeholder="e.g. 110001"
+                    value={cleanPin}
+                    onBlur={() => markTouched('pincode')}
+                    onChange={(e) => setPincode(normalizeIndianPincode(e.target.value))}
+                    className={`w-full rounded-lg border px-3 py-2.5 pr-9 text-sm tabular-nums focus:outline-none ${
+                      showErr('pincode')
+                        ? 'border-red-400 focus:border-red-500'
+                        : isValidIndianPincode(cleanPin)
+                          ? 'border-[#2e6b3e]/60 focus:border-[#2e6b3e]'
+                          : 'border-[#e4ddd3] focus:border-[#b6893a]'
+                    }`}
+                  />
+                  {isValidIndianPincode(cleanPin) && (
+                    <Check className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#2e6b3e]" />
+                  )}
+                </div>
+                {showErr('pincode') && (
+                  <p className="mt-1 text-[11px] text-red-600">{showErr('pincode')}</p>
+                )}
               </div>
+
               <div>
                 <label htmlFor="chk-city" className="block text-xs font-medium text-[#1f1a17] mb-1.5">
-                  City *
+                  City / District *
                 </label>
                 <input
                   id="chk-city"
                   type="text"
-                  required
+                  autoComplete="address-level2"
+                  placeholder="e.g. Patna, Mumbai, Jaipur"
                   value={city}
+                  onBlur={() => markTouched('city')}
                   onChange={(e) => setCity(e.target.value)}
-                  className="w-full rounded-lg border border-[#e4ddd3] px-3 py-2.5 text-sm focus:border-[#b6893a] focus:outline-none"
+                  className={`w-full rounded-lg border px-3 py-2.5 text-sm focus:outline-none ${
+                    showErr('city')
+                      ? 'border-red-400 focus:border-red-500'
+                      : 'border-[#e4ddd3] focus:border-[#b6893a]'
+                  }`}
                 />
+                {showErr('city') && (
+                  <p className="mt-1 text-[11px] text-red-600">{showErr('city')}</p>
+                )}
               </div>
+
               <div className="sm:col-span-2">
                 <label htmlFor="chk-addr" className="block text-xs font-medium text-[#1f1a17] mb-1.5">
                   House / Flat / Street Address *
@@ -332,32 +490,65 @@ export default function CheckoutView({
                 <input
                   id="chk-addr"
                   type="text"
-                  required
+                  autoComplete="street-address"
+                  placeholder="Flat no., Building, Colony / Road"
                   value={addr1}
+                  onBlur={() => markTouched('addr1')}
                   onChange={(e) => setAddr1(e.target.value)}
-                  className="w-full rounded-lg border border-[#e4ddd3] px-3 py-2.5 text-sm focus:border-[#b6893a] focus:outline-none"
+                  className={`w-full rounded-lg border px-3 py-2.5 text-sm focus:outline-none ${
+                    showErr('addr1')
+                      ? 'border-red-400 focus:border-red-500'
+                      : 'border-[#e4ddd3] focus:border-[#b6893a]'
+                  }`}
                 />
+                {showErr('addr1') && (
+                  <p className="mt-1 text-[11px] text-red-600">{showErr('addr1')}</p>
+                )}
               </div>
+
               <div>
                 <label htmlFor="chk-state" className="block text-xs font-medium text-[#1f1a17] mb-1.5">
-                  State *
+                  State / Union Territory *
                 </label>
-                <input
+                <SearchableStateSelect
                   id="chk-state"
-                  type="text"
-                  required
                   value={stateName}
-                  onChange={(e) => setStateName(e.target.value)}
-                  className="w-full rounded-lg border border-[#e4ddd3] px-3 py-2.5 text-sm focus:border-[#b6893a] focus:outline-none"
+                  hasError={Boolean(showErr('stateName'))}
+                  onChange={(val) => {
+                    setStateName(val);
+                    markTouched('stateName');
+                  }}
                 />
+                {showErr('stateName') && (
+                  <p className="mt-1 text-[11px] text-red-600">{showErr('stateName')}</p>
+                )}
               </div>
+
               <div>
+                <label htmlFor="chk-country" className="block text-xs font-medium text-[#1f1a17] mb-1.5">
+                  Country
+                </label>
+                <div className="relative flex items-center">
+                  <input
+                    id="chk-country"
+                    type="text"
+                    readOnly
+                    value="India"
+                    aria-readonly="true"
+                    className="w-full rounded-lg border border-[#e4ddd3] bg-[#faf8f5] px-3 py-2.5 pr-9 text-sm font-medium text-[#4f4640] cursor-not-allowed focus:outline-none"
+                  />
+                  <Lock className="pointer-events-none absolute right-3 h-3.5 w-3.5 text-[#8d8278]" />
+                </div>
+              </div>
+
+              <div className="sm:col-span-2">
                 <label htmlFor="chk-landmark" className="block text-xs font-medium text-[#1f1a17] mb-1.5">
                   Landmark (optional)
                 </label>
                 <input
                   id="chk-landmark"
                   type="text"
+                  placeholder="Near temple, school, metro station..."
                   value={landmark}
                   onChange={(e) => setLandmark(e.target.value)}
                   className="w-full rounded-lg border border-[#e4ddd3] px-3 py-2.5 text-sm focus:border-[#b6893a] focus:outline-none"
@@ -517,6 +708,10 @@ export default function CheckoutView({
             <div className="flex justify-between text-[#6b6058]">
               <span>Subtotal</span>
               <span>₹{subtotal}</span>
+            </div>
+            <div className="flex justify-between text-[#2e6b3e]">
+              <span>Delivery</span>
+              <span className="font-medium">Free</span>
             </div>
             {discount > 0 && matched && (
               <div className="flex justify-between text-[#2e6b3e]">

@@ -1,4 +1,4 @@
-export type AppView = 'store' | 'checkout' | 'orders' | 'admin';
+export type AppView = 'store' | 'product' | 'checkout' | 'orders' | 'admin';
 
 export interface ProductVariant {
   sku: string;
@@ -154,6 +154,5 @@ export const ORDER_STEPS = [
   'Delivered',
 ] as const;
 
-export const FREE_DELIVERY_THRESHOLD = 999;
 export const WHATSAPP_NUMBER = '918863031090';
 export const SUPPORT_EMAIL = 'hello@gavina.com';

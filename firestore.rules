@@ -1,0 +1,48 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'harshranjan0123456@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    // Storefront products: public read, admin-only write
+    match /products/{productId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Hero banner, coupons & store settings: public read, admin-only write
+    match /settings/{docId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Customer orders:
+    // - Anyone can create a new order during checkout
+    // - Exact single-order tracking by known Order ID is allowed via get
+    // - Full listing, editing status/AWB, and deleting are strictly admin-only
+    // - Signed-in customers can list only their own orders matching their email
+    match /orders/{orderId} {
+      allow create: if request.resource.data.keys().hasAll(['orderId', 'customer', 'phone', 'total', 'items', 'status']);
+      allow get: if true;
+      allow list: if isAdmin() || (isSignedIn() && resource.data.email == request.auth.token.email);
+      allow update, delete: if isAdmin();
+    }
+
+    // Private shopping carts: owner or admin only
+    match /carts/{userId} {
+      allow read, write: if isAdmin() || (isSignedIn() && request.auth.uid == userId);
+    }
+
+    // Default deny for everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
