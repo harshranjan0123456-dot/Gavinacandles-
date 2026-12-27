@@ -37,12 +37,12 @@ export default function ProductCard({
 
   return (
     <article className="group flex flex-col">
-      {/* Uniform 4:3 visual studio frame */}
-      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-[#f2ede6]">
+      {/* Uniform square studio frame — full candle visible without cropping */}
+      <div className="relative aspect-square w-full overflow-hidden rounded-xl border border-[#e4ddd3]/70 bg-white">
         <button
           type="button"
           onClick={() => onOpen(product)}
-          className="block h-full w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b6893a]"
+          className="flex h-full w-full items-center justify-center bg-white text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b6893a]"
           aria-label={`View ${product.name}`}
         >
           {primaryImg && !imgError ? (
@@ -52,7 +52,7 @@ export default function ProductCard({
               loading="lazy"
               referrerPolicy="no-referrer"
               onError={() => setImgError(true)}
-              className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+              className="h-full w-full object-contain transition-transform duration-500 ease-out group-hover:scale-[1.03]"
             />
           ) : (
             <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#ede5da] to-[#dfd4c5] px-4 text-center">

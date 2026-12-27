@@ -1,14 +1,12 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  Box,
   Check,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
   Flame,
   Heart,
-  Image as ImageIcon,
   Minus,
   Plus,
   Share2,
@@ -19,12 +17,9 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import type { Product, ProductReview, ReviewStats } from '../types/store';
-import { inferPresetFromProduct } from '../data/showcase';
 import ProductCard from './ProductCard';
 import DeliveryEstimator from './DeliveryEstimator';
 import ProductReviewsSection from './ProductReviewsSection';
-
-const CandleScene3D = lazy(() => import('./CandleScene3D'));
 
 interface ProductDetailViewProps {
   product: Product;
@@ -64,7 +59,6 @@ export default function ProductDetailView({
   const [selectedSku, setSelectedSku] = useState(product.variants?.[0]?.sku || product.sku);
   const [qty, setQty] = useState(1);
   const [slideIdx, setSlideIdx] = useState(0);
-  const [viewMode, setViewMode] = useState<'photos' | '3d'>('photos');
   const [zoomSrc, setZoomSrc] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const sliderRef = useRef<HTMLDivElement | null>(null);
@@ -74,7 +68,6 @@ export default function ProductDetailView({
     setSelectedSku(product.variants?.[0]?.sku || product.sku);
     setQty(1);
     setSlideIdx(0);
-    setViewMode('photos');
     setZoomSrc(null);
     if (sliderRef.current) {
       sliderRef.current.scrollTo({ left: 0, behavior: 'auto' });
@@ -128,7 +121,6 @@ export default function ProductDetailView({
   ].filter((s) => s.value);
 
   const description = product.description || product.desc || '';
-  const preset3D = inferPresetFromProduct(product);
 
   const jumpToSlide = (idx: number) => {
     const clamped = Math.max(0, Math.min(idx, imgs.length - 1));
@@ -211,58 +203,11 @@ export default function ProductDetailView({
       {/* Main full-page showcase */}
       <div className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 sm:pt-10 lg:px-8">
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 items-start">
-          {/* LEFT: Spacious Gallery & Interactive 3D Stage */}
+          {/* LEFT: Spacious High-Resolution Photo Gallery */}
           <div className="lg:col-span-7 space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <div className="inline-flex items-center gap-1 rounded-lg bg-[#f2ede6] p-1">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('photos')}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                    viewMode === 'photos'
-                      ? 'bg-[#faf8f5] text-[#1f1a17] shadow-sm'
-                      : 'text-[#6b6058] hover:text-[#1f1a17]'
-                  }`}
-                >
-                  <ImageIcon className="h-3.5 w-3.5" />
-                  Photos ({imgs.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('3d')}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                    viewMode === '3d'
-                      ? 'bg-[#faf8f5] text-[#1f1a17] shadow-sm'
-                      : 'text-[#6b6058] hover:text-[#1f1a17]'
-                  }`}
-                >
-                  <Box className="h-3.5 w-3.5" />
-                  3D View
-                </button>
-              </div>
-
-              {viewMode === 'photos' && imgs.length > 0 && (
-                <span className="text-xs text-[#6b6058] tabular-nums">
-                  Tap photo to zoom · {slideIdx + 1} / {imgs.length}
-                </span>
-              )}
-            </div>
-
-            {viewMode === '3d' ? (
-              <div className="aspect-[4/3] lg:aspect-[5/4] w-full overflow-hidden rounded-2xl bg-[#14110f] border border-[#e4ddd3]">
-                <Suspense
-                  fallback={
-                    <div className="flex h-full w-full items-center justify-center text-xs text-[#c9beb2]">
-                      Loading 3D studio...
-                    </div>
-                  }
-                >
-                  <CandleScene3D activePreset={preset3D} compact showDock />
-                </Suspense>
-              </div>
-            ) : imgs.length > 0 ? (
+            {imgs.length > 0 ? (
               <>
-                <div className="relative overflow-hidden rounded-2xl bg-[#f2ede6] border border-[#e4ddd3]/70">
+                <div className="relative overflow-hidden rounded-2xl bg-white border border-[#e4ddd3]/80">
                   <div
                     ref={sliderRef}
                     onScroll={handleScroll}
@@ -273,14 +218,14 @@ export default function ProductDetailView({
                         key={`${src}-${i}`}
                         type="button"
                         onClick={() => setZoomSrc(src)}
-                        className="relative aspect-[4/3] lg:aspect-[5/4] w-full shrink-0 snap-center cursor-zoom-in"
+                        className="relative flex aspect-square sm:aspect-[5/4] max-h-[75vh] w-full shrink-0 snap-center items-center justify-center bg-white p-3 sm:p-5 cursor-zoom-in"
                         aria-label={`Zoom image ${i + 1}`}
                       >
                         <img
                           src={src}
                           alt={`${product.name} view ${i + 1}`}
                           referrerPolicy="no-referrer"
-                          className="h-full w-full object-cover"
+                          className="h-full w-full object-contain"
                         />
                       </button>
                     ))}
@@ -311,7 +256,7 @@ export default function ProductDetailView({
 
                   <span className="pointer-events-none absolute bottom-4 right-4 inline-flex items-center gap-1.5 rounded-lg bg-[#14110f]/75 px-3 py-1.5 text-xs font-medium text-[#faf8f5]">
                     <ZoomIn className="h-3.5 w-3.5" />
-                    Zoom
+                    Tap to zoom
                   </span>
                 </div>
 
@@ -322,33 +267,36 @@ export default function ProductDetailView({
                         key={`thumb-${i}`}
                         type="button"
                         onClick={() => jumpToSlide(i)}
-                        className={`h-20 w-24 shrink-0 overflow-hidden rounded-xl border-2 transition-all ${
+                        className={`h-20 w-20 shrink-0 overflow-hidden rounded-xl border-2 bg-white p-1 transition-all ${
                           slideIdx === i
                             ? 'border-[#b6893a] shadow-sm'
-                            : 'border-transparent opacity-65 hover:opacity-100'
+                            : 'border-[#e4ddd3]/60 opacity-70 hover:opacity-100'
                         }`}
                       >
                         <img
                           src={src}
                           alt=""
                           referrerPolicy="no-referrer"
-                          className="h-full w-full object-cover"
+                          className="h-full w-full object-contain"
                         />
                       </button>
                     ))}
                   </div>
                 )}
+
+                <div className="flex items-center justify-between text-xs text-[#6b6058] tabular-nums">
+                  <span>High-resolution studio photography · Hand-poured in small batches</span>
+                  <span>
+                    {slideIdx + 1} / {imgs.length}
+                  </span>
+                </div>
               </>
             ) : (
               <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 rounded-2xl bg-[#f2ede6] text-[#6b6058]">
                 <Flame className="h-10 w-10 text-[#b6893a]" />
-                <span className="text-sm">Switch to 3D View to inspect this vessel</span>
+                <span className="text-sm">Product photography coming soon</span>
               </div>
             )}
-
-            <p className="text-xs text-[#6b6058]">
-              3D View showcases a matching artisanal vessel profile with interactive lighting.
-            </p>
           </div>
 
           {/* RIGHT: Sticky Purchase Column */}

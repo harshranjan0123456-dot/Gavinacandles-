@@ -11,27 +11,22 @@ import {
   ArrowLeft,
   ArrowRight,
   Ban,
-  Box,
   CheckCircle2,
   Clock,
   Copy,
   ExternalLink,
-  Image as ImageIcon,
   ImagePlus,
   LogOut,
   MessageCircle,
   Pencil,
   Pin,
   Plus,
-  RotateCcw,
   Star,
   Trash2,
   X,
 } from 'lucide-react';
 import { db } from '../lib/firebase';
-import { CANDLE_3D_PRESETS, inferPresetFromProduct } from '../data/showcase';
 import type {
-  CandleVesselId,
   Coupon,
   CustomerCartRecord,
   HeroConfig,
@@ -39,9 +34,11 @@ import type {
   Product,
   ProductReview,
   ProductVariant,
+  StorefrontSectionsConfig,
 } from '../types/store';
-import { DEFAULT_HERO_CONFIG, ORDER_STEPS } from '../types/store';
-import Converter3DTab from './Converter3DTab';
+import { ORDER_STEPS } from '../types/store';
+import ReportsTab from './ReportsTab';
+import FrontviewEditorTab from './FrontviewEditorTab';
 
 interface AdminPanelProps {
   products: Product[];
@@ -49,6 +46,7 @@ interface AdminPanelProps {
   orders: OrderRecord[];
   reviews: ProductReview[];
   heroConfig: HeroConfig;
+  sectionsConfig: StorefrontSectionsConfig;
   onBackToStore: () => void;
   onSignOut?: () => void;
   onNotify: (msg: string, tone?: 'success' | 'error' | 'info') => void;
@@ -56,7 +54,7 @@ interface AdminPanelProps {
 
 type AdminTab =
   | 'hero'
-  | 'converter'
+  | 'reports'
   | 'products'
   | 'offers'
   | 'orders'
@@ -152,6 +150,7 @@ export default function AdminPanel({
   orders,
   reviews,
   heroConfig,
+  sectionsConfig,
   onBackToStore,
   onSignOut,
   onNotify,
@@ -160,9 +159,8 @@ export default function AdminPanel({
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [saving, setSaving] = useState(false);
 
-  // Homepage Hero customizer state
+  // Homepage Hero draft synced for Quick "Pin to Hero" action in Products tab
   const [heroDraft, setHeroDraft] = useState<HeroConfig>(heroConfig);
-  const [savingHero, setSavingHero] = useState(false);
 
   useEffect(() => {
     setHeroDraft(heroConfig);
@@ -671,37 +669,69 @@ export default function AdminPanel({
     }
   };
 
-  const handleHeroImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    try {
-      const compressed = await compressImageFile(file);
-      setHeroDraft((prev) => ({
-        ...prev,
-        customImageUrl: compressed,
-        displayMode: 'image',
-      }));
-      onNotify('Hero image compressed & ready. Click Save Hero Changes.', 'info');
-    } catch {
-      onNotify('Could not process hero image.', 'error');
-    }
-  };
-
-  const handleSaveHero = async (nextConfig?: HeroConfig) => {
+  const handleSaveHero = async (nextConfig: HeroConfig) => {
     const payload: HeroConfig = {
-      ...(nextConfig ?? heroDraft),
+      eyebrow: nextConfig.eyebrow,
+      headline: nextConfig.headline,
+      subtitle: nextConfig.subtitle,
+      primaryCtaText: nextConfig.primaryCtaText,
+      secondaryCtaText: nextConfig.secondaryCtaText,
+      trustLine: nextConfig.trustLine || '',
+      featuredProductId: nextConfig.featuredProductId,
+      customImageUrl: nextConfig.customImageUrl,
+      imageFit: nextConfig.imageFit || 'cover',
+      featuredTitle: nextConfig.featuredTitle,
+      featuredMeta: nextConfig.featuredMeta,
       updatedAt: Date.now(),
     };
-    setSavingHero(true);
     try {
       await setDoc(doc(db, 'settings', 'hero'), payload);
       setHeroDraft(payload);
       onNotify('Homepage hero updated live!', 'success');
     } catch {
       onNotify('Could not save hero settings. Check Firestore permissions.', 'error');
-    } finally {
-      setSavingHero(false);
+    }
+  };
+
+  const handlePublishFrontview = async (
+    nextHero: HeroConfig,
+    nextSections: StorefrontSectionsConfig,
+  ) => {
+    const now = Date.now();
+    const heroPayload: HeroConfig = {
+      eyebrow: nextHero.eyebrow,
+      headline: nextHero.headline,
+      subtitle: nextHero.subtitle,
+      primaryCtaText: nextHero.primaryCtaText,
+      secondaryCtaText: nextHero.secondaryCtaText,
+      trustLine: nextHero.trustLine || '',
+      featuredProductId: nextHero.featuredProductId,
+      customImageUrl: nextHero.customImageUrl,
+      imageFit: nextHero.imageFit || 'cover',
+      featuredTitle: nextHero.featuredTitle,
+      featuredMeta: nextHero.featuredMeta,
+      updatedAt: now,
+    };
+    const sectionsPayload: StorefrontSectionsConfig = {
+      ...nextSections,
+      updatedAt: now,
+    };
+    try {
+      await Promise.all([
+        setDoc(doc(db, 'settings', 'hero'), heroPayload),
+        setDoc(doc(db, 'settings', 'sections'), sectionsPayload),
+      ]);
+      setHeroDraft(heroPayload);
+      onNotify('Storefront frontview published live!', 'success');
+    } catch (err) {
+      onNotify(
+        formatOrderWriteError(
+          err,
+          'Could not publish storefront changes (try smaller image files).',
+        ),
+        'error',
+      );
+      throw err;
     }
   };
 
@@ -713,28 +743,20 @@ export default function AdminPanel({
       v0?.price ? `₹${v0.price}` : '',
     ].filter(Boolean);
     const nextConfig: HeroConfig = {
-      ...heroDraft,
       eyebrow: 'New Arrival',
       headline: p.name,
       subtitle: (p.description || p.desc || heroDraft.subtitle).slice(0, 180),
       primaryCtaText: 'Shop This Candle',
-      displayMode: p.images?.[0] ? 'image' : '3d',
-      defaultVessel: inferPresetFromProduct(p),
+      secondaryCtaText: heroDraft.secondaryCtaText || 'Track Order',
+      trustLine: heroDraft.trustLine || '',
       featuredProductId: p.id,
       customImageUrl: '',
+      imageFit: 'contain',
       featuredTitle: p.name,
       featuredMeta: metaParts.join(' · '),
-      allow3DToggle: true,
     };
     await handleSaveHero(nextConfig);
   };
-
-  const linkedHeroProduct = products.find((p) => p.id === heroDraft.featuredProductId);
-  const heroPreviewImg =
-    heroDraft.customImageUrl ||
-    linkedHeroProduct?.images?.[0] ||
-    CANDLE_3D_PRESETS.find((v) => v.id === heroDraft.defaultVessel)?.fallbackImage ||
-    '';
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
@@ -794,8 +816,8 @@ export default function AdminPanel({
       <div className="mt-6 flex flex-wrap gap-1 rounded-xl bg-[#f2ede6] p-1 w-fit">
         {(
           [
-            { id: 'hero', label: 'Homepage Hero' },
-            { id: 'converter', label: '3D Converter' },
+            { id: 'hero', label: 'Frontview Editor' },
+            { id: 'reports', label: 'GST & Reports' },
             { id: 'products', label: 'Products & Variants' },
             { id: 'offers', label: 'Coupons & Banner' },
             { id: 'orders', label: `Orders (${activeOrders.length})` },
@@ -826,341 +848,18 @@ export default function AdminPanel({
         ))}
       </div>
 
-      {/* TAB: 2D PHOTO & VIDEO -> 3D CONVERTER */}
-      {tab === 'converter' && (
-        <Converter3DTab
+      {/* TAB: GST & SALES REPORTS (.xlsx EXPORT) */}
+      {tab === 'reports' && <ReportsTab orders={orders} onNotify={onNotify} />}
+
+      {/* TAB 0: INTERACTIVE FRONTVIEW STOREFRONT EDITOR */}
+      {tab === 'hero' && (
+        <FrontviewEditorTab
           products={products}
-          heroConfig={heroDraft}
-          onPublishHero={handleSaveHero}
+          heroConfig={heroConfig}
+          sectionsConfig={sectionsConfig}
+          onPublishAll={handlePublishFrontview}
           onNotify={onNotify}
         />
-      )}
-
-      {/* TAB 0: HOMEPAGE HERO CUSTOMIZER */}
-      {tab === 'hero' && (
-        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-          <div className="lg:col-span-7 rounded-xl border border-[#e4ddd3] bg-white p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-semibold text-[#1f1a17]">
-                  Customize Front Hero Banner
-                </h2>
-                <p className="text-xs text-[#6b6058] mt-0.5">
-                  Change headline, featured product, or swap between 3D candle &amp; new launch photo anytime — updates live instantly.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setHeroDraft(DEFAULT_HERO_CONFIG)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#e4ddd3] px-3 py-1.5 text-xs font-medium text-[#6b6058] hover:text-[#1f1a17]"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Reset Default
-              </button>
-            </div>
-
-            {/* Display Mode */}
-            <div>
-              <p className="text-xs font-medium text-[#1f1a17] mb-2">Hero Stage Display Mode</p>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setHeroDraft((prev) => ({ ...prev, displayMode: '3d' }))}
-                  className={`flex items-center justify-center gap-2 rounded-lg border px-4 py-3 text-xs font-medium transition-colors ${
-                    heroDraft.displayMode === '3d'
-                      ? 'border-[#1f1a17] bg-[#1f1a17] text-[#faf8f5]'
-                      : 'border-[#e4ddd3] text-[#1f1a17] hover:bg-[#f2ede6]'
-                  }`}
-                >
-                  <Box className="h-4 w-4" />
-                  Interactive 3D Candle
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setHeroDraft((prev) => ({ ...prev, displayMode: 'image' }))}
-                  className={`flex items-center justify-center gap-2 rounded-lg border px-4 py-3 text-xs font-medium transition-colors ${
-                    heroDraft.displayMode === 'image'
-                      ? 'border-[#1f1a17] bg-[#1f1a17] text-[#faf8f5]'
-                      : 'border-[#e4ddd3] text-[#1f1a17] hover:bg-[#f2ede6]'
-                  }`}
-                >
-                  <ImageIcon className="h-4 w-4" />
-                  Product / Launch Photo
-                </button>
-              </div>
-            </div>
-
-            {/* Linked Live Product */}
-            <div>
-              <label className="block text-xs font-medium text-[#1f1a17] mb-1.5">
-                Link Featured Product (optional)
-              </label>
-              <select
-                value={heroDraft.featuredProductId}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  const picked = products.find((p) => p.id === id);
-                  if (picked) {
-                    const v0 = picked.variants?.[0];
-                    setHeroDraft((prev) => ({
-                      ...prev,
-                      featuredProductId: id,
-                      featuredTitle: picked.name,
-                      featuredMeta: [picked.category, picked.material, v0?.price ? `₹${v0.price}` : '']
-                        .filter(Boolean)
-                        .join(' · '),
-                      defaultVessel: inferPresetFromProduct(picked),
-                    }));
-                  } else {
-                    setHeroDraft((prev) => ({
-                      ...prev,
-                      featuredProductId: '',
-                      featuredTitle: '',
-                      featuredMeta: '',
-                    }));
-                  }
-                }}
-                className="w-full rounded-lg border border-[#e4ddd3] bg-white px-3 py-2.5 text-sm focus:border-[#b6893a] focus:outline-none"
-              >
-                <option value="">None (use default 3D showcase)</option>
-                {products.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.parentSku || p.sku})
-                  </option>
-                ))}
-              </select>
-              <p className="mt-1 text-[11px] text-[#6b6058]">
-                Linking a live product makes the primary button open that candle directly and uses its photo when in Photo Mode.
-              </p>
-            </div>
-
-            {/* Default 3D vessel selector OR Custom Hero Banner upload */}
-            {heroDraft.displayMode === '3d' ? (
-              <div>
-                <p className="text-xs font-medium text-[#1f1a17] mb-2">
-                  Default 3D Candle Shown First
-                </p>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {CANDLE_3D_PRESETS.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() =>
-                        setHeroDraft((prev) => ({
-                          ...prev,
-                          defaultVessel: preset.id as CandleVesselId,
-                        }))
-                      }
-                      className={`rounded-lg border p-2 text-left transition-colors ${
-                        heroDraft.defaultVessel === preset.id
-                          ? 'border-[#b6893a] bg-[#faf8f5]'
-                          : 'border-[#e4ddd3] hover:bg-[#faf8f5]'
-                      }`}
-                    >
-                      <span
-                        className="block h-3 w-full rounded-sm mb-1.5"
-                        style={{ backgroundColor: preset.swatchColor }}
-                      />
-                      <span className="block text-[11px] font-medium text-[#1f1a17] truncate">
-                        {preset.name.split(' ')[0]}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div>
-                <label className="block text-xs font-medium text-[#1f1a17] mb-1.5">
-                  Custom Hero Launch Photo (optional — overrides linked product photo)
-                </label>
-                <div className="flex flex-wrap items-center gap-3">
-                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-[#b6893a] bg-[#faf8f5] px-4 py-2 text-xs font-medium text-[#1f1a17] hover:bg-[#f2ede6]">
-                    <ImagePlus className="h-4 w-4 text-[#b6893a]" />
-                    <span>Upload Banner Photo</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleHeroImageUpload}
-                      className="hidden"
-                    />
-                  </label>
-                  {heroDraft.customImageUrl && (
-                    <button
-                      type="button"
-                      onClick={() => setHeroDraft((prev) => ({ ...prev, customImageUrl: '' }))}
-                      className="text-xs text-red-700 hover:underline"
-                    >
-                      Remove custom photo
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Text Copy Fields */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-[#1f1a17] mb-1">
-                  Small Eyebrow Text
-                </label>
-                <input
-                  type="text"
-                  value={heroDraft.eyebrow}
-                  onChange={(e) => setHeroDraft((prev) => ({ ...prev, eyebrow: e.target.value }))}
-                  placeholder="Handcrafted in India"
-                  className="w-full rounded-lg border border-[#e4ddd3] px-3 py-2 text-sm focus:border-[#b6893a] focus:outline-none"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-[#1f1a17] mb-1">
-                  Main Hero Headline
-                </label>
-                <input
-                  type="text"
-                  value={heroDraft.headline}
-                  onChange={(e) => setHeroDraft((prev) => ({ ...prev, headline: e.target.value }))}
-                  placeholder="Candles sculpted for quiet light."
-                  className="w-full rounded-lg border border-[#e4ddd3] px-3 py-2 text-sm focus:border-[#b6893a] focus:outline-none"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-[#1f1a17] mb-1">
-                  Subtitle / Short Description
-                </label>
-                <textarea
-                  rows={3}
-                  value={heroDraft.subtitle}
-                  onChange={(e) => setHeroDraft((prev) => ({ ...prev, subtitle: e.target.value }))}
-                  className="w-full rounded-lg border border-[#e4ddd3] px-3 py-2 text-sm focus:border-[#b6893a] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#1f1a17] mb-1">
-                  Featured Label (Title)
-                </label>
-                <input
-                  type="text"
-                  value={heroDraft.featuredTitle}
-                  onChange={(e) =>
-                    setHeroDraft((prev) => ({ ...prev, featuredTitle: e.target.value }))
-                  }
-                  placeholder="Auto from selected candle"
-                  className="w-full rounded-lg border border-[#e4ddd3] px-3 py-2 text-sm focus:border-[#b6893a] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#1f1a17] mb-1">
-                  Notes / Burn Time / Price Line
-                </label>
-                <input
-                  type="text"
-                  value={heroDraft.featuredMeta}
-                  onChange={(e) =>
-                    setHeroDraft((prev) => ({ ...prev, featuredMeta: e.target.value }))
-                  }
-                  placeholder="Saffron · Rose · 28 hrs"
-                  className="w-full rounded-lg border border-[#e4ddd3] px-3 py-2 text-sm focus:border-[#b6893a] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#1f1a17] mb-1">
-                  Primary Button Text
-                </label>
-                <input
-                  type="text"
-                  value={heroDraft.primaryCtaText}
-                  onChange={(e) =>
-                    setHeroDraft((prev) => ({ ...prev, primaryCtaText: e.target.value }))
-                  }
-                  className="w-full rounded-lg border border-[#e4ddd3] px-3 py-2 text-sm focus:border-[#b6893a] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#1f1a17] mb-1">
-                  Secondary Button Text
-                </label>
-                <input
-                  type="text"
-                  value={heroDraft.secondaryCtaText}
-                  onChange={(e) =>
-                    setHeroDraft((prev) => ({ ...prev, secondaryCtaText: e.target.value }))
-                  }
-                  className="w-full rounded-lg border border-[#e4ddd3] px-3 py-2 text-sm focus:border-[#b6893a] focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#1f1a17] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={heroDraft.allow3DToggle}
-                onChange={(e) =>
-                  setHeroDraft((prev) => ({ ...prev, allow3DToggle: e.target.checked }))
-                }
-                className="accent-[#1f1a17]"
-              />
-              Show &ldquo;Switch to 3D / Photo&rdquo; button on the homepage hero
-            </label>
-
-            <div className="pt-2">
-              <button
-                type="button"
-                disabled={savingHero}
-                onClick={() => handleSaveHero()}
-                className="rounded-lg bg-[#b6893a] px-6 py-3 text-sm font-semibold text-white hover:bg-[#9c722c] disabled:opacity-60 transition-colors"
-              >
-                {savingHero ? 'Publishing...' : 'Save Hero Changes Live'}
-              </button>
-            </div>
-          </div>
-
-          {/* Live Preview Card */}
-          <div className="lg:col-span-5 rounded-xl overflow-hidden border border-[#e4ddd3] bg-[#14110f] text-[#faf8f5] lg:sticky lg:top-24">
-            <div className="px-4 py-2.5 border-b border-white/10 text-[11px] font-medium text-[#c9beb2] flex items-center justify-between">
-              <span>Live Storefront Preview</span>
-              <span>{heroDraft.displayMode === '3d' ? '3D Mode' : 'Photo Mode'}</span>
-            </div>
-            <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#1a1512]">
-              {heroPreviewImg && (
-                <img
-                  src={heroPreviewImg}
-                  alt="Hero preview"
-                  className="h-full w-full object-cover opacity-80"
-                />
-              )}
-              <div className="absolute inset-0 bg-gradient-to-t from-[#14110f] via-[#14110f]/35 to-transparent" />
-              <div className="absolute bottom-3 left-4 right-4">
-                <p className="text-[11px] font-medium text-[#d6b07c]">
-                  {heroDraft.eyebrow || 'Handcrafted in India'}
-                </p>
-                <p className="font-display text-2xl leading-tight font-semibold mt-0.5">
-                  {heroDraft.headline || 'Candles sculpted for quiet light.'}
-                </p>
-              </div>
-            </div>
-            <div className="p-4 space-y-2">
-              <p className="text-xs text-[#cfc5b9] line-clamp-2">{heroDraft.subtitle}</p>
-              <div className="pt-2 border-t border-white/10">
-                <p className="text-xs font-semibold text-[#faf8f5]">
-                  {heroDraft.featuredTitle ||
-                    CANDLE_3D_PRESETS.find((v) => v.id === heroDraft.defaultVessel)?.name}
-                </p>
-                <p className="text-[11px] text-[#b8ada1] mt-0.5">
-                  {heroDraft.featuredMeta ||
-                    CANDLE_3D_PRESETS.find((v) => v.id === heroDraft.defaultVessel)?.notes}
-                </p>
-              </div>
-              <div className="pt-2 flex gap-2">
-                <span className="inline-block rounded-md bg-[#b6893a] px-3 py-1.5 text-[11px] font-semibold text-[#14110f]">
-                  {heroDraft.primaryCtaText || 'Explore Collection'}
-                </span>
-                <span className="inline-block rounded-md border border-white/20 px-3 py-1.5 text-[11px] font-medium text-[#faf8f5]">
-                  {heroDraft.secondaryCtaText || 'Track Order'}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
       )}
 
       {/* TAB 1: PRODUCTS */}

@@ -10,7 +10,7 @@ interface HeaderProps {
   bannerCoupons: Coupon[];
   onNavigate: (view: AppView) => void;
   onScrollToCollection: () => void;
-  onScrollToStudio: () => void;
+  onScrollToStory: () => void;
   onOpenCart: () => void;
   onOpenAuth: () => void;
 }
@@ -23,7 +23,7 @@ export default function Header({
   bannerCoupons,
   onNavigate,
   onScrollToCollection,
-  onScrollToStudio,
+  onScrollToStory,
   onOpenCart,
   onOpenAuth,
 }: HeaderProps) {
@@ -91,10 +91,10 @@ export default function Header({
             </button>
             <button
               type="button"
-              onClick={onScrollToStudio}
+              onClick={onScrollToStory}
               className="whitespace-nowrap shrink-0 transition-colors hover:text-[#1f1a17]"
             >
-              3D Studio
+              Our Story
             </button>
             <button
               type="button"
@@ -158,10 +158,10 @@ export default function Header({
               </button>
               <button
                 type="button"
-                onClick={() => handleNav(onScrollToStudio)}
+                onClick={() => handleNav(onScrollToStory)}
                 className="rounded-lg px-3 py-2.5 text-left hover:bg-[#f2ede6] transition-colors"
               >
-                3D Studio
+                Our Story
               </button>
               <button
                 type="button"

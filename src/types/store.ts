@@ -120,24 +120,12 @@ export interface CustomerCartRecord {
   updatedAt?: number;
 }
 
-export type CandleVesselId = 'terracotta' | 'amber' | 'pillar' | 'gel';
+export type ImageFitMode = 'cover' | 'contain';
 
-export interface Candle3DPreset {
-  id: CandleVesselId;
-  name: string;
-  subtitle: string;
-  notes: string;
-  burnTime: string;
-  waxType: string;
-  vesselColor: string;
-  waxColor: string;
-  swatchColor: string;
-  fallbackImage: string;
+export interface CraftPillar {
+  title: string;
+  detail: string;
 }
-
-export type HeroDisplayMode = '3d' | 'image' | 'custom3d' | 'spin360' | 'glb';
-export type CustomVesselShape = 'jar' | 'bowl' | 'pillar' | 'card';
-export type CustomRimFinish = 'brass' | 'obsidian' | 'none';
 
 export interface HeroConfig {
   eyebrow: string;
@@ -145,20 +133,12 @@ export interface HeroConfig {
   subtitle: string;
   primaryCtaText: string;
   secondaryCtaText: string;
-  displayMode: HeroDisplayMode;
-  defaultVessel: CandleVesselId;
+  trustLine?: string;
   featuredProductId: string;
   customImageUrl: string;
+  imageFit?: ImageFitMode;
   featuredTitle: string;
   featuredMeta: string;
-  allow3DToggle: boolean;
-  // Seller 2D->3D / Video->360° / GLB options
-  customPhotoUrl?: string;
-  customShape?: CustomVesselShape;
-  customWaxColor?: string;
-  customRimFinish?: CustomRimFinish;
-  spinFrames?: string[];
-  glbUrl?: string;
   updatedAt?: number;
 }
 
@@ -166,21 +146,87 @@ export const DEFAULT_HERO_CONFIG: HeroConfig = {
   eyebrow: 'Handcrafted in India',
   headline: 'Candles sculpted for quiet light.',
   subtitle:
-    'Artisanal soy wax, botanical gel wax, and kiln-fired terracotta bowls poured in small batches. Inspect our signature silhouettes in interactive 3D.',
-  primaryCtaText: 'Explore Collection',
+    'Small-batch soy wax, botanical gel wax, and kiln-fired terracotta bowls hand-poured in India for warm evenings and thoughtful gifting.',
+  primaryCtaText: 'Shop Collection',
   secondaryCtaText: 'Track Order',
-  displayMode: '3d',
-  defaultVessel: 'terracotta',
+  trustLine:
+    'Free pan-India delivery · 50% partial COD available · Dispatched in 1–2 days via Delhivery',
   featuredProductId: '',
   customImageUrl: '',
+  imageFit: 'cover',
   featuredTitle: '',
   featuredMeta: '',
-  allow3DToggle: true,
-  customShape: 'jar',
-  customWaxColor: '#f4ede0',
-  customRimFinish: 'brass',
-  spinFrames: [],
-  glbUrl: '',
+};
+
+export interface StorefrontSectionsConfig {
+  // Section 2: Collection Header
+  collectionTitle: string;
+  collectionSubtitle: string;
+  // Section 3: Our Craft / Brand Story
+  craftEyebrow: string;
+  craftHeadline: string;
+  craftDescription: string;
+  craftImageUrl: string;
+  craftImageFit: ImageFitMode;
+  craftProductId: string;
+  craftPillars: CraftPillar[];
+  // Section 4: Festive & Wedding Gifting Banner
+  giftingEyebrow: string;
+  giftingHeadline: string;
+  giftingDescription: string;
+  giftingImageUrl: string;
+  giftingImageFit: ImageFitMode;
+  giftingProductId: string;
+  giftingPrimaryCtaText: string;
+  giftingSecondaryCtaText: string;
+  giftingWhatsappMessage: string;
+  // Section 5: Marketplace Trust Row
+  showMarketplaceRow: boolean;
+  marketplaceLabel: string;
+  updatedAt?: number;
+}
+
+export const DEFAULT_STOREFRONT_SECTIONS: StorefrontSectionsConfig = {
+  collectionTitle: 'Our Candles',
+  collectionSubtitle: 'handcrafted pieces',
+  craftEyebrow: 'Our Craft',
+  craftHeadline: 'Made to burn slowly, gifted with care.',
+  craftDescription:
+    'Every Gavina candle is poured in small batches using clean soy wax, botanical gel wax, and braided cotton wicks — finished in reusable clay and glass vessels made for warm, unhurried evenings.',
+  craftImageUrl: '',
+  craftImageFit: 'cover',
+  craftProductId: '',
+  craftPillars: [
+    {
+      title: 'Small-Batch Hand Poured',
+      detail: 'Each candle is poured in limited batches to protect scent throw, smooth tops, and vessel finish.',
+    },
+    {
+      title: 'Clean Cotton Wicks',
+      detail: 'Lead-free braided cotton wicks paired with natural soy and botanical gel waxes for minimal soot.',
+    },
+    {
+      title: 'Artisanal Reusable Vessels',
+      detail: 'From kiln-fired terracotta bowls to thick amber and fluted glass designed for life after the last burn.',
+    },
+    {
+      title: 'Pan-India Safe Packaging',
+      detail: 'Double-cushioned festive boxes with 50% advance COD option and tracked Delhivery dispatch.',
+    },
+  ],
+  giftingEyebrow: 'Festive & Wedding Gifting',
+  giftingHeadline: 'Thoughtful candle boxes for every celebration.',
+  giftingDescription:
+    'Planning Diwali hampers, wedding return gifts, or corporate sets? Chat with us directly for custom packing and bulk pricing.',
+  giftingImageUrl: '',
+  giftingImageFit: 'cover',
+  giftingProductId: '',
+  giftingPrimaryCtaText: 'Explore Gift Sets',
+  giftingSecondaryCtaText: 'Bulk Gifting Inquiry',
+  giftingWhatsappMessage:
+    'Hi GAVINA CANDLES, I would like to enquire about festive / bulk gifting options.',
+  showMarketplaceRow: true,
+  marketplaceLabel: 'Also available on marketplaces',
 };
 
 export const ORDER_STEPS = [

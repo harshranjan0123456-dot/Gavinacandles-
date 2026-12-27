@@ -1,18 +1,16 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { collection, doc, onSnapshot, orderBy, query, setDoc } from 'firebase/firestore';
-import { ArrowDownRight, Box, Heart, Image as ImageIcon, Lock, Search, X } from 'lucide-react';
+import { ArrowDownRight, Heart, Lock, MessageCircle, Search, X } from 'lucide-react';
 import { auth, db } from './lib/firebase';
 import { computeReviewStats } from './lib/reviewMedia';
 import {
-  CANDLE_3D_PRESETS,
-  CRAFTSMANSHIP_PILLARS,
+  EDITORIAL_ASSETS,
   MARKETPLACES,
   SHOWCASE_PRODUCTS,
 } from './data/showcase';
 import type {
   AppView,
-  CandleVesselId,
   CartItem,
   Coupon,
   HeroConfig,
@@ -20,9 +18,14 @@ import type {
   Product,
   ProductReview,
   ReviewStats,
+  StorefrontSectionsConfig,
   StoreUser,
 } from './types/store';
-import { DEFAULT_HERO_CONFIG } from './types/store';
+import {
+  DEFAULT_HERO_CONFIG,
+  DEFAULT_STOREFRONT_SECTIONS,
+  WHATSAPP_NUMBER,
+} from './types/store';
 import Header from './components/Header';
 import ProductCard from './components/ProductCard';
 import ProductDetailView from './components/ProductDetailView';
@@ -33,10 +36,7 @@ import AuthModal from './components/AuthModal';
 import Footer from './components/Footer';
 import ToastContainer, { type ToastItem } from './components/Toast';
 
-// Lazy-load heavy 3D studio and seller dashboard so initial storefront paints instantaneously
-const CandleScene3D = lazy(() => import('./components/CandleScene3D'));
-const Custom3DCandle = lazy(() => import('./components/Custom3DCandle'));
-const SpinViewer360 = lazy(() => import('./components/SpinViewer360'));
+// Lazy-load seller dashboard so initial storefront paints instantaneously
 const AdminPanel = lazy(() => import('./components/AdminPanel'));
 
 const ADMIN_EMAILS = (import.meta.env.VITE_ADMIN_EMAIL || 'harshranjan0123456@gmail.com')
@@ -55,6 +55,7 @@ const WISHLIST_STORAGE_KEY = 'gc_wishlist';
 const PRODUCTS_CACHE_KEY = 'gc_products_cache';
 const COUPONS_CACHE_KEY = 'gc_coupons_cache';
 const HERO_CACHE_KEY = 'gc_hero_cache';
+const SECTIONS_CACHE_KEY = 'gc_sections_cache';
 const LOCAL_ORDERS_KEY = 'gc_local_order_ids';
 
 type SortOption = 'featured' | 'price-asc' | 'price-desc' | 'discount';
@@ -70,16 +71,37 @@ function readStorage<T>(key: string, fallback: T): T {
 
 export default function App() {
   const [view, setView] = useState<AppView>('store');
-  const [heroConfig, setHeroConfig] = useState<HeroConfig>(() => ({
-    ...DEFAULT_HERO_CONFIG,
-    ...readStorage<Partial<HeroConfig>>(HERO_CACHE_KEY, {}),
-  }));
-  const [activePreset, setActivePreset] = useState<CandleVesselId>(() => {
+  const [heroConfig, setHeroConfig] = useState<HeroConfig>(() => {
     const cached = readStorage<Partial<HeroConfig>>(HERO_CACHE_KEY, {});
-    return cached.defaultVessel || DEFAULT_HERO_CONFIG.defaultVessel;
+    return {
+      eyebrow: cached.eyebrow || DEFAULT_HERO_CONFIG.eyebrow,
+      headline: cached.headline || DEFAULT_HERO_CONFIG.headline,
+      subtitle:
+        cached.subtitle && !cached.subtitle.toLowerCase().includes('3d')
+          ? cached.subtitle
+          : DEFAULT_HERO_CONFIG.subtitle,
+      primaryCtaText: cached.primaryCtaText || DEFAULT_HERO_CONFIG.primaryCtaText,
+      secondaryCtaText: cached.secondaryCtaText || DEFAULT_HERO_CONFIG.secondaryCtaText,
+      trustLine: cached.trustLine || DEFAULT_HERO_CONFIG.trustLine,
+      featuredProductId: cached.featuredProductId || '',
+      customImageUrl: cached.customImageUrl || '',
+      imageFit: cached.imageFit === 'contain' ? 'contain' : 'cover',
+      featuredTitle: cached.featuredTitle || '',
+      featuredMeta: cached.featuredMeta || '',
+      updatedAt: cached.updatedAt,
+    };
   });
-  const [presetTouched, setPresetTouched] = useState(false);
-  const [heroModeOverride, setHeroModeOverride] = useState<'3d' | 'image' | null>(null);
+  const [sectionsConfig, setSectionsConfig] = useState<StorefrontSectionsConfig>(() => {
+    const cached = readStorage<Partial<StorefrontSectionsConfig>>(SECTIONS_CACHE_KEY, {});
+    return {
+      ...DEFAULT_STOREFRONT_SECTIONS,
+      ...cached,
+      craftPillars:
+        Array.isArray(cached.craftPillars) && cached.craftPillars.length === 4
+          ? cached.craftPillars
+          : DEFAULT_STOREFRONT_SECTIONS.craftPillars,
+    };
+  });
 
   const [liveProducts, setLiveProducts] = useState<Product[]>(() =>
     readStorage<Product[]>(PRODUCTS_CACHE_KEY, []),
@@ -143,7 +165,7 @@ export default function App() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastSeqRef = useRef(0);
 
-  const studioRef = useRef<HTMLElement | null>(null);
+  const storyRef = useRef<HTMLElement | null>(null);
   const collectionRef = useRef<HTMLElement | null>(null);
 
   const notify = useCallback((message: string, tone: 'success' | 'error' | 'info' = 'success') => {
@@ -197,16 +219,51 @@ export default function App() {
       doc(db, 'settings', 'hero'),
       (snap) => {
         if (snap.exists()) {
+          const raw = snap.data() as Partial<HeroConfig>;
           const merged: HeroConfig = {
-            ...DEFAULT_HERO_CONFIG,
-            ...(snap.data() as Partial<HeroConfig>),
+            eyebrow: raw.eyebrow || DEFAULT_HERO_CONFIG.eyebrow,
+            headline: raw.headline || DEFAULT_HERO_CONFIG.headline,
+            subtitle:
+              raw.subtitle && !raw.subtitle.toLowerCase().includes('3d')
+                ? raw.subtitle
+                : DEFAULT_HERO_CONFIG.subtitle,
+            primaryCtaText: raw.primaryCtaText || DEFAULT_HERO_CONFIG.primaryCtaText,
+            secondaryCtaText: raw.secondaryCtaText || DEFAULT_HERO_CONFIG.secondaryCtaText,
+            trustLine: raw.trustLine || DEFAULT_HERO_CONFIG.trustLine,
+            featuredProductId: raw.featuredProductId || '',
+            customImageUrl: raw.customImageUrl || '',
+            imageFit: raw.imageFit === 'contain' ? 'contain' : 'cover',
+            featuredTitle: raw.featuredTitle || '',
+            featuredMeta: raw.featuredMeta || '',
+            updatedAt: raw.updatedAt,
           };
           setHeroConfig(merged);
-          setActivePreset(merged.defaultVessel || 'terracotta');
-          setPresetTouched(false);
-          setHeroModeOverride(null);
           try {
             localStorage.setItem(HERO_CACHE_KEY, JSON.stringify(merged));
+          } catch {
+            // Ignore storage quota errors
+          }
+        }
+      },
+      () => {},
+    );
+
+    const unsubSections = onSnapshot(
+      doc(db, 'settings', 'sections'),
+      (snap) => {
+        if (snap.exists()) {
+          const raw = snap.data() as Partial<StorefrontSectionsConfig>;
+          const merged: StorefrontSectionsConfig = {
+            ...DEFAULT_STOREFRONT_SECTIONS,
+            ...raw,
+            craftPillars:
+              Array.isArray(raw.craftPillars) && raw.craftPillars.length === 4
+                ? raw.craftPillars
+                : DEFAULT_STOREFRONT_SECTIONS.craftPillars,
+          };
+          setSectionsConfig(merged);
+          try {
+            localStorage.setItem(SECTIONS_CACHE_KEY, JSON.stringify(merged));
           } catch {
             // Ignore storage quota errors
           }
@@ -311,6 +368,7 @@ export default function App() {
       unsubProducts();
       unsubCoupons();
       unsubHero();
+      unsubSections();
       unsubReviews();
       unsubAuth();
       window.removeEventListener('popstate', onPopState);
@@ -604,16 +662,16 @@ export default function App() {
     }
   };
 
-  const scrollToStudio = () => {
+  const scrollToStory = () => {
     if (view !== 'store') {
       setActiveProductId(null);
       pushViewHistory('store', null, 'replace');
       setView('store');
       window.setTimeout(() => {
-        studioRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        storyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 60);
     } else {
-      studioRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      storyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
 
@@ -665,9 +723,6 @@ export default function App() {
     notify('Seller panel locked and signed out.', 'info');
   };
 
-  const activePresetMeta =
-    CANDLE_3D_PRESETS.find((p) => p.id === activePreset) ?? CANDLE_3D_PRESETS[0];
-
   const featuredHeroProduct = useMemo(
     () =>
       heroConfig.featuredProductId
@@ -676,36 +731,61 @@ export default function App() {
     [catalog, heroConfig.featuredProductId],
   );
 
-  const effectiveHeroMode = heroModeOverride ?? heroConfig.displayMode;
+  const craftLinkedProduct = useMemo(
+    () =>
+      sectionsConfig.craftProductId
+        ? catalog.find((p) => p.id === sectionsConfig.craftProductId) ?? null
+        : null,
+    [catalog, sectionsConfig.craftProductId],
+  );
+
+  const giftingLinkedProduct = useMemo(
+    () =>
+      sectionsConfig.giftingProductId
+        ? catalog.find((p) => p.id === sectionsConfig.giftingProductId) ?? null
+        : null,
+    [catalog, sectionsConfig.giftingProductId],
+  );
+
   const heroLaunchImage =
-    heroConfig.customImageUrl ||
-    featuredHeroProduct?.images?.[0] ||
-    activePresetMeta.fallbackImage;
+    heroConfig.customImageUrl || featuredHeroProduct?.images?.[0] || EDITORIAL_ASSETS.hero;
+
+  const craftSectionImage =
+    sectionsConfig.craftImageUrl || craftLinkedProduct?.images?.[0] || EDITORIAL_ASSETS.craft;
+
+  const giftingSectionImage =
+    sectionsConfig.giftingImageUrl ||
+    giftingLinkedProduct?.images?.[0] ||
+    EDITORIAL_ASSETS.gifting;
 
   const displayFeaturedTitle =
-    presetTouched && effectiveHeroMode === '3d'
-      ? activePresetMeta.name
-      : heroConfig.featuredTitle || featuredHeroProduct?.name || activePresetMeta.name;
+    heroConfig.featuredTitle || featuredHeroProduct?.name || 'Signature Autumn Collection';
 
   const displayFeaturedMeta =
-    presetTouched && effectiveHeroMode === '3d'
-      ? `${activePresetMeta.notes} · ${activePresetMeta.burnTime} · ${activePresetMeta.waxType}`
-      : heroConfig.featuredMeta ||
-        (featuredHeroProduct
-          ? [
-              featuredHeroProduct.category,
-              featuredHeroProduct.material,
-              featuredHeroProduct.variants?.[0]?.price
-                ? `₹${featuredHeroProduct.variants[0].price}`
-                : '',
-            ]
-              .filter(Boolean)
-              .join(' · ')
-          : `${activePresetMeta.notes} · ${activePresetMeta.burnTime} · ${activePresetMeta.waxType}`);
+    heroConfig.featuredMeta ||
+    (featuredHeroProduct
+      ? [
+          featuredHeroProduct.category,
+          featuredHeroProduct.material,
+          featuredHeroProduct.variants?.[0]?.price
+            ? `₹${featuredHeroProduct.variants[0].price}`
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : 'Amber Apothecary · Terracotta Diyas · Sculptural Pillars');
 
   const handleHeroPrimaryCta = () => {
     if (featuredHeroProduct) {
       openProduct(featuredHeroProduct);
+    } else {
+      scrollToCollection();
+    }
+  };
+
+  const handleGiftingPrimaryCta = () => {
+    if (giftingLinkedProduct) {
+      openProduct(giftingLinkedProduct);
     } else {
       scrollToCollection();
     }
@@ -721,7 +801,7 @@ export default function App() {
         bannerCoupons={bannerCoupons}
         onNavigate={navigate}
         onScrollToCollection={scrollToCollection}
-        onScrollToStudio={scrollToStudio}
+        onScrollToStory={scrollToStory}
         onOpenCart={() => setCartOpen(true)}
         onOpenAuth={() => setAuthOpen(true)}
       />
@@ -729,35 +809,22 @@ export default function App() {
       <main className="flex-1">
         {view === 'store' && (
           <>
-            {/* SECTION 1: Seller-Customizable 3D / Launch Hero */}
-            <section
-              ref={studioRef}
-              className="bg-[#14110f] text-[#faf8f5] border-b border-white/10"
-            >
-              <div className="mx-auto grid max-w-7xl grid-cols-1 lg:grid-cols-12 items-stretch min-h-[540px] lg:min-h-[600px]">
+            {/* SECTION 1: Editorial Campaign Hero */}
+            <section className="bg-[#14110f] text-[#faf8f5] border-b border-white/10">
+              <div className="mx-auto grid max-w-7xl grid-cols-1 lg:grid-cols-12 items-stretch min-h-[520px] lg:min-h-[600px]">
                 {/* Editorial Left Copy */}
                 <div className="lg:col-span-5 flex flex-col justify-center px-5 py-12 sm:px-8 lg:py-16 lg:pr-10">
-                  <p className="text-xs font-medium tracking-[0.14em] text-[#d6b07c]">
+                  <p className="text-xs font-medium uppercase tracking-[0.16em] text-[#d6b07c]">
                     {heroConfig.eyebrow || DEFAULT_HERO_CONFIG.eyebrow}
                   </p>
-                  <h1 className="mt-4 font-display text-[clamp(2.5rem,4.4vw,3.9rem)] font-semibold leading-[1.06] text-[#faf8f5]">
+                  <h1 className="mt-4 font-display text-[clamp(2.6rem,4.5vw,4rem)] font-semibold leading-[1.05] text-[#faf8f5] text-balance">
                     {heroConfig.headline || DEFAULT_HERO_CONFIG.headline}
                   </h1>
                   <p className="mt-5 max-w-md text-sm sm:text-[15px] leading-relaxed text-[#cfc5b9]">
                     {heroConfig.subtitle || DEFAULT_HERO_CONFIG.subtitle}
                   </p>
 
-                  {/* Live Featured Candle Details */}
-                  <div className="mt-7 border-t border-white/12 pt-5">
-                    <p className="text-sm font-semibold text-[#faf8f5]">
-                      {displayFeaturedTitle}
-                    </p>
-                    <p className="mt-1 text-xs text-[#b8ada1] tabular-nums">
-                      {displayFeaturedMeta}
-                    </p>
-                  </div>
-
-                  <div className="mt-7 flex flex-wrap items-center gap-3">
+                  <div className="mt-8 flex flex-wrap items-center gap-3">
                     <button
                       type="button"
                       onClick={handleHeroPrimaryCta}
@@ -776,136 +843,50 @@ export default function App() {
                       {heroConfig.secondaryCtaText || DEFAULT_HERO_CONFIG.secondaryCtaText}
                     </button>
                   </div>
+
+                  {/* Quiet unboxed storefront assurance strip */}
+                  <p className="mt-10 border-t border-white/12 pt-5 text-xs text-[#b8ada1] leading-relaxed">
+                    {heroConfig.trustLine || DEFAULT_HERO_CONFIG.trustLine}
+                  </p>
                 </div>
 
-                {/* Interactive 3D Viewport / Custom 3D / 360° Spin / Launch Photo Right */}
-                <div className="lg:col-span-7 relative min-h-[380px] sm:min-h-[440px] lg:min-h-full bg-[#14110f]">
-                  {heroConfig.allow3DToggle && (
-                    <div className="absolute top-4 left-4 z-20 inline-flex items-center rounded-md border border-white/15 bg-[#14110f]/82 p-0.5 text-[11px] font-medium">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setHeroModeOverride(heroConfig.displayMode === 'image' ? '3d' : null)
-                        }
-                        className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 transition-colors whitespace-nowrap ${
-                          effectiveHeroMode !== 'image'
-                            ? 'bg-[#b6893a] text-[#14110f]'
-                            : 'text-[#ded4c8] hover:text-white'
-                        }`}
-                      >
-                        <Box className="h-3 w-3" />
-                        {heroConfig.displayMode === 'spin360'
-                          ? '360° Spin'
-                          : heroConfig.displayMode === 'custom3d'
-                            ? 'Custom 3D'
-                            : heroConfig.displayMode === 'glb'
-                              ? '3D Model'
-                              : '3D Studio'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setHeroModeOverride('image')}
-                        className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 transition-colors whitespace-nowrap ${
-                          effectiveHeroMode === 'image'
-                            ? 'bg-[#b6893a] text-[#14110f]'
-                            : 'text-[#ded4c8] hover:text-white'
-                        }`}
-                      >
-                        <ImageIcon className="h-3 w-3" />
-                        Photo
-                      </button>
-                    </div>
-                  )}
-
-                  {effectiveHeroMode === 'image' ? (
-                    <button
-                      type="button"
-                      onClick={handleHeroPrimaryCta}
-                      className="group relative block h-full w-full overflow-hidden bg-[#14110f] text-left"
-                      aria-label={`View ${displayFeaturedTitle}`}
-                    >
-                      <img
-                        src={heroLaunchImage}
-                        alt={displayFeaturedTitle}
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-[#14110f]/85 via-transparent to-transparent" />
-                      <div className="absolute bottom-5 left-5 right-5 flex items-end justify-between gap-4">
-                        <div>
-                          <p className="text-sm font-semibold text-[#faf8f5]">
-                            {displayFeaturedTitle}
-                          </p>
-                          <p className="text-xs text-[#d6cbbe] mt-0.5 tabular-nums">
-                            {displayFeaturedMeta}
-                          </p>
-                        </div>
-                        <span className="shrink-0 rounded-lg bg-[#faf8f5] px-3.5 py-2 text-xs font-semibold text-[#14110f]">
-                          View
-                        </span>
+                {/* Full-bleed Studio Campaign Photography Right */}
+                <div
+                  className={`lg:col-span-7 relative min-h-[360px] sm:min-h-[440px] lg:min-h-full ${
+                    heroConfig.imageFit === 'contain' ? 'bg-white' : 'bg-[#1a1512]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={handleHeroPrimaryCta}
+                    className="group relative flex h-full w-full items-center justify-center overflow-hidden text-left"
+                    aria-label={`Explore ${displayFeaturedTitle}`}
+                  >
+                    <img
+                      src={heroLaunchImage}
+                      alt={displayFeaturedTitle}
+                      referrerPolicy="no-referrer"
+                      className={`h-full w-full transition-transform duration-700 ease-out group-hover:scale-[1.03] ${
+                        heroConfig.imageFit === 'contain'
+                          ? 'object-contain p-4 sm:p-8'
+                          : 'object-cover'
+                      }`}
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#14110f]/80 via-[#14110f]/10 to-transparent" />
+                    <div className="absolute bottom-5 left-5 right-5 flex items-end justify-between gap-4">
+                      <div>
+                        <p className="text-sm font-semibold text-[#faf8f5]">
+                          {displayFeaturedTitle}
+                        </p>
+                        <p className="text-xs text-[#d6cbbe] mt-0.5 tabular-nums">
+                          {displayFeaturedMeta}
+                        </p>
                       </div>
-                    </button>
-                  ) : effectiveHeroMode === 'spin360' &&
-                    heroConfig.spinFrames &&
-                    heroConfig.spinFrames.length > 0 ? (
-                    <Suspense
-                      fallback={
-                        <div className="flex h-full w-full items-center justify-center bg-[#14110f] text-xs text-[#f3e6cf]">
-                          Loading 360° view...
-                        </div>
-                      }
-                    >
-                      <SpinViewer360
-                        frames={heroConfig.spinFrames}
-                        alt={displayFeaturedTitle}
-                      />
-                    </Suspense>
-                  ) : effectiveHeroMode === 'custom3d' || effectiveHeroMode === 'glb' ? (
-                    <Suspense
-                      fallback={
-                        <div className="flex h-full w-full items-center justify-center bg-[#14110f] text-xs text-[#f3e6cf]">
-                          Preparing custom 3D view...
-                        </div>
-                      }
-                    >
-                      <Custom3DCandle
-                        photoUrl={
-                          effectiveHeroMode === 'custom3d'
-                            ? heroConfig.customPhotoUrl || heroLaunchImage
-                            : undefined
-                        }
-                        shape={heroConfig.customShape || 'jar'}
-                        waxColor={heroConfig.customWaxColor || '#f4ede0'}
-                        rimFinish={heroConfig.customRimFinish || 'brass'}
-                        glbUrl={effectiveHeroMode === 'glb' ? heroConfig.glbUrl : undefined}
-                      />
-                    </Suspense>
-                  ) : (
-                    <Suspense
-                      fallback={
-                        <div className="relative h-full w-full overflow-hidden bg-[#14110f]">
-                          <img
-                            src={activePresetMeta.fallbackImage}
-                            alt={activePresetMeta.name}
-                            referrerPolicy="no-referrer"
-                            className="h-full w-full object-cover opacity-80"
-                          />
-                          <div className="absolute inset-0 flex items-center justify-center bg-[#14110f]/35 text-xs tracking-wide text-[#f3e6cf]">
-                            Preparing 3D studio...
-                          </div>
-                        </div>
-                      }
-                    >
-                      <CandleScene3D
-                        activePreset={activePreset}
-                        onSelectPreset={(id) => {
-                          setActivePreset(id);
-                          setPresetTouched(true);
-                        }}
-                        showDock
-                      />
-                    </Suspense>
-                  )}
+                      <span className="shrink-0 rounded-lg bg-[#faf8f5] px-4 py-2 text-xs font-semibold text-[#14110f] transition-colors group-hover:bg-[#b6893a]">
+                        {featuredHeroProduct ? 'View' : 'Shop'}
+                      </span>
+                    </div>
+                  </button>
                 </div>
               </div>
             </section>
@@ -919,10 +900,12 @@ export default function App() {
               <div className="flex flex-col gap-5 border-b border-[#e4ddd3] pb-6 md:flex-row md:items-end md:justify-between">
                 <div>
                   <h2 className="font-display text-3xl sm:text-4xl font-semibold text-[#1f1a17]">
-                    Our Candles
+                    {sectionsConfig.collectionTitle || DEFAULT_STOREFRONT_SECTIONS.collectionTitle}
                   </h2>
                   <p className="mt-1.5 text-sm text-[#6b6058] tabular-nums">
-                    {filteredProducts.length} handcrafted pieces
+                    {filteredProducts.length}{' '}
+                    {sectionsConfig.collectionSubtitle ||
+                      DEFAULT_STOREFRONT_SECTIONS.collectionSubtitle}
                     {!productsLoaded && liveProducts.length === 0 ? ' · Syncing catalog...' : ''}
                   </p>
                 </div>
@@ -1033,32 +1016,171 @@ export default function App() {
               )}
             </section>
 
-            {/* SECTION 3: Craftsmanship & Marketplace Trust */}
-            <section className="mx-auto max-w-7xl px-4 pt-20 sm:px-6 lg:px-8">
-              <div className="border-t border-[#e4ddd3] pt-14">
-                <h2 className="font-display text-3xl sm:text-4xl font-semibold text-[#1f1a17]">
-                  Made to burn slowly, gifted with care.
-                </h2>
-                <div className="mt-8 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
-                  {CRAFTSMANSHIP_PILLARS.map((pillar, idx) => (
-                    <div key={pillar.title} className="space-y-2">
-                      <p className="text-xs font-medium text-[#9c722c] tabular-nums">
-                        0{idx + 1}.
+            {/* SECTION 3: Editorial Brand Story & Festive Gifting Showcase */}
+            <section
+              ref={storyRef}
+              id="story"
+              className="mx-auto max-w-7xl px-4 pt-20 sm:px-6 lg:px-8"
+            >
+              <div className="border-t border-[#e4ddd3] pt-16 space-y-16">
+                {/* Small-batch pouring story */}
+                <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 items-center">
+                  <div
+                    className={`lg:col-span-6 overflow-hidden rounded-2xl border border-[#e4ddd3]/70 ${
+                      sectionsConfig.craftImageFit === 'contain' ? 'bg-white' : 'bg-[#f2ede6]'
+                    }`}
+                  >
+                    {craftLinkedProduct ? (
+                      <button
+                        type="button"
+                        onClick={() => openProduct(craftLinkedProduct)}
+                        className="group relative block w-full text-left"
+                        aria-label={`View ${craftLinkedProduct.name}`}
+                      >
+                        <img
+                          src={craftSectionImage}
+                          alt={craftLinkedProduct.name}
+                          referrerPolicy="no-referrer"
+                          className={`aspect-[4/3] w-full transition-transform duration-500 ease-out group-hover:scale-[1.03] ${
+                            sectionsConfig.craftImageFit === 'contain'
+                              ? 'object-contain p-3'
+                              : 'object-cover'
+                          }`}
+                        />
+                        <span className="absolute bottom-3 right-3 rounded-lg bg-[#14110f]/82 px-3 py-1.5 text-xs font-medium text-[#faf8f5] transition-colors group-hover:bg-[#b6893a] group-hover:text-[#14110f]">
+                          Shop {craftLinkedProduct.name}
+                        </span>
+                      </button>
+                    ) : (
+                      <img
+                        src={craftSectionImage}
+                        alt={sectionsConfig.craftHeadline}
+                        referrerPolicy="no-referrer"
+                        className={`aspect-[4/3] w-full ${
+                          sectionsConfig.craftImageFit === 'contain'
+                            ? 'object-contain p-3'
+                            : 'object-cover'
+                        }`}
+                      />
+                    )}
+                  </div>
+                  <div className="lg:col-span-6 space-y-6 lg:pl-6">
+                    <div>
+                      <p className="text-xs font-medium uppercase tracking-[0.16em] text-[#9c722c]">
+                        {sectionsConfig.craftEyebrow || DEFAULT_STOREFRONT_SECTIONS.craftEyebrow}
                       </p>
-                      <h3 className="text-base font-semibold text-[#1f1a17]">{pillar.title}</h3>
-                      <p className="text-sm leading-relaxed text-[#6b6058]">{pillar.detail}</p>
+                      <h2 className="mt-2 font-display text-3xl sm:text-4xl font-semibold text-[#1f1a17] text-balance">
+                        {sectionsConfig.craftHeadline || DEFAULT_STOREFRONT_SECTIONS.craftHeadline}
+                      </h2>
+                      <p className="mt-3 text-sm sm:text-[15px] leading-relaxed text-[#4f4640] max-w-xl">
+                        {sectionsConfig.craftDescription ||
+                          DEFAULT_STOREFRONT_SECTIONS.craftDescription}
+                      </p>
                     </div>
-                  ))}
-                </div>
-
-                <div className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-[#e4ddd3] pt-6 text-xs text-[#6b6058]">
-                  <span className="font-medium text-[#1f1a17]">Also available on marketplaces</span>
-                  <div className="flex flex-wrap items-center gap-6 font-medium text-[#4f4640]">
-                    {MARKETPLACES.map((mp) => (
-                      <span key={mp}>{mp}</span>
-                    ))}
+                    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 border-t border-[#e4ddd3] pt-6">
+                      {sectionsConfig.craftPillars.map((pillar, idx) => (
+                        <div key={`${pillar.title}-${idx}`} className="space-y-1.5">
+                          <p className="text-xs font-medium text-[#9c722c] tabular-nums">
+                            0{idx + 1}.
+                          </p>
+                          <h3 className="text-sm font-semibold text-[#1f1a17]">{pillar.title}</h3>
+                          <p className="text-xs leading-relaxed text-[#6b6058]">{pillar.detail}</p>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
+
+                {/* Editorial Gifting Banner */}
+                <div
+                  className={`relative overflow-hidden rounded-2xl text-[#faf8f5] ${
+                    sectionsConfig.giftingImageFit === 'contain' ? 'bg-white border border-[#e4ddd3]' : 'bg-[#14110f]'
+                  }`}
+                >
+                  {giftingLinkedProduct ? (
+                    <button
+                      type="button"
+                      onClick={() => openProduct(giftingLinkedProduct)}
+                      className="group block w-full text-left"
+                      aria-label={`Shop ${giftingLinkedProduct.name}`}
+                    >
+                      <img
+                        src={giftingSectionImage}
+                        alt={giftingLinkedProduct.name}
+                        referrerPolicy="no-referrer"
+                        className={`aspect-[16/9] sm:aspect-[21/9] w-full transition-transform duration-700 ease-out group-hover:scale-[1.03] ${
+                          sectionsConfig.giftingImageFit === 'contain'
+                            ? 'object-contain p-4'
+                            : 'object-cover opacity-75'
+                        }`}
+                      />
+                    </button>
+                  ) : (
+                    <img
+                      src={giftingSectionImage}
+                      alt={sectionsConfig.giftingHeadline}
+                      referrerPolicy="no-referrer"
+                      className={`aspect-[16/9] sm:aspect-[21/9] w-full ${
+                        sectionsConfig.giftingImageFit === 'contain'
+                          ? 'object-contain p-4'
+                          : 'object-cover opacity-75'
+                      }`}
+                    />
+                  )}
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#14110f]/90 via-[#14110f]/55 to-transparent" />
+                  <div className="pointer-events-none absolute inset-0 flex flex-col justify-center px-6 py-8 sm:px-12 max-w-xl">
+                    <p className="text-xs font-medium uppercase tracking-[0.16em] text-[#d6b07c]">
+                      {sectionsConfig.giftingEyebrow ||
+                        DEFAULT_STOREFRONT_SECTIONS.giftingEyebrow}
+                    </p>
+                    <h2 className="mt-2 font-display text-3xl sm:text-4xl font-semibold leading-tight text-balance">
+                      {sectionsConfig.giftingHeadline ||
+                        DEFAULT_STOREFRONT_SECTIONS.giftingHeadline}
+                    </h2>
+                    <p className="mt-3 text-sm leading-relaxed text-[#d6cbbe] hidden sm:block">
+                      {sectionsConfig.giftingDescription ||
+                        DEFAULT_STOREFRONT_SECTIONS.giftingDescription}
+                    </p>
+                    <div className="pointer-events-auto mt-6 flex flex-wrap gap-3">
+                      <button
+                        type="button"
+                        onClick={handleGiftingPrimaryCta}
+                        className="rounded-lg bg-[#b6893a] px-5 py-2.5 text-xs font-semibold text-[#14110f] hover:bg-[#c89a49] transition-colors"
+                      >
+                        {sectionsConfig.giftingPrimaryCtaText ||
+                          DEFAULT_STOREFRONT_SECTIONS.giftingPrimaryCtaText}
+                      </button>
+                      <a
+                        href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
+                          sectionsConfig.giftingWhatsappMessage ||
+                            DEFAULT_STOREFRONT_SECTIONS.giftingWhatsappMessage,
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-[#14110f]/40 px-4 py-2.5 text-xs font-medium text-[#faf8f5] hover:bg-white/10 transition-colors"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        {sectionsConfig.giftingSecondaryCtaText ||
+                          DEFAULT_STOREFRONT_SECTIONS.giftingSecondaryCtaText}
+                      </a>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Marketplace Trust Row */}
+                {sectionsConfig.showMarketplaceRow && (
+                  <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#e4ddd3] pt-6 text-xs text-[#6b6058]">
+                    <span className="font-medium text-[#1f1a17]">
+                      {sectionsConfig.marketplaceLabel ||
+                        DEFAULT_STOREFRONT_SECTIONS.marketplaceLabel}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-6 font-medium text-[#4f4640]">
+                      {MARKETPLACES.map((mp) => (
+                        <span key={mp}>{mp}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </section>
           </>
@@ -1145,6 +1267,7 @@ export default function App() {
               orders={orders}
               reviews={reviews}
               heroConfig={heroConfig}
+              sectionsConfig={sectionsConfig}
               onBackToStore={() => navigate('store')}
               onSignOut={handleLockAdmin}
               onNotify={notify}

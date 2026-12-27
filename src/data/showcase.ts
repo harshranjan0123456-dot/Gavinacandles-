@@ -1,55 +1,10 @@
-import type { Candle3DPreset, Product } from '../types/store';
+import type { Product } from '../types/store';
 
-export const CANDLE_3D_PRESETS: Candle3DPreset[] = [
-  {
-    id: 'terracotta',
-    name: 'Floral Terracotta Diya',
-    subtitle: 'Hand-thrown clay bowl with dried marigold & rose petals',
-    notes: 'Saffron · Rose · Warm Clay',
-    burnTime: '28 hrs',
-    waxType: '100% Soy Wax',
-    vesselColor: '#b56a45',
-    waxColor: '#f5efe2',
-    swatchColor: '#b56a45',
-    fallbackImage: '/src/assets/images/gavina_terracotta_diya_1798219083526.jpg',
-  },
-  {
-    id: 'amber',
-    name: 'Amber Apothecary Jar',
-    subtitle: 'Smoked amber glass vessel with brushed antique brass lid',
-    notes: 'Sandalwood · Amber · Oud',
-    burnTime: '45 hrs',
-    waxType: 'Coconut Soy Blend',
-    vesselColor: '#7a3e13',
-    waxColor: '#f2e8d5',
-    swatchColor: '#9c521b',
-    fallbackImage: '/src/assets/images/gavina_amber_jar_1798219079328.jpg',
-  },
-  {
-    id: 'pillar',
-    name: 'Ribbed Pillar Trio',
-    subtitle: 'Sculptural fluted wax pillars in ivory and warm sandalwood',
-    notes: 'White Tea · Cedar · Vanilla',
-    burnTime: '52 hrs',
-    waxType: 'Refined Soy Pillar Wax',
-    vesselColor: '#e8dfd1',
-    waxColor: '#c9a67a',
-    swatchColor: '#d9ccb8',
-    fallbackImage: '/src/assets/images/gavina_ribbed_pillar_1798219082357.jpg',
-  },
-  {
-    id: 'gel',
-    name: 'Botanical Gel Vessel',
-    subtitle: 'Fluted crystal tumbler with suspended jasmine buds & gold leaf',
-    notes: 'Mogra Jasmine · Bergamot · Musk',
-    burnTime: '40 hrs',
-    waxType: 'Clear Botanical Gel Wax',
-    vesselColor: '#e4c475',
-    waxColor: '#edd082',
-    swatchColor: '#c9a24b',
-    fallbackImage: '/src/assets/images/gavina_botanical_gel_1798219082092.jpg',
-  },
-];
+export const EDITORIAL_ASSETS = {
+  hero: '/src/assets/images/gavina_editorial_hero_1798384727713.jpg',
+  gifting: '/src/assets/images/gavina_gifting_story_1798384729422.jpg',
+  craft: '/src/assets/images/gavina_craft_pour_1798384729450.jpg',
+} as const;
 
 export const SHOWCASE_PRODUCTS: Product[] = [
   {
@@ -150,11 +105,3 @@ export const CRAFTSMANSHIP_PILLARS = [
 ];
 
 export const MARKETPLACES = ['Amazon', 'Flipkart', 'Meesho', 'JioMart'] as const;
-
-export function inferPresetFromProduct(p: Product): Candle3DPreset['id'] {
-  const hay = `${p.name} ${p.category ?? ''} ${p.material ?? ''} ${p.color ?? ''}`.toLowerCase();
-  if (hay.includes('gel') || hay.includes('jasmine') || hay.includes('crystal')) return 'gel';
-  if (hay.includes('pillar') || hay.includes('ribbed') || hay.includes('fluted')) return 'pillar';
-  if (hay.includes('jar') || hay.includes('amber') || hay.includes('glass')) return 'amber';
-  return 'terracotta';
-}

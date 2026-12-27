@@ -16,9 +16,9 @@ const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 
 let firestore: Firestore;
 try {
-  // Auto-detect long polling prevents WebChannel offline errors inside iframes and restricted networks
+  // Force HTTP long-polling to avoid initial WebChannel [code=unavailable] errors inside iframes and strict networks
   firestore = initializeFirestore(app, {
-    experimentalAutoDetectLongPolling: true,
+    experimentalForceLongPolling: true,
     ignoreUndefinedProperties: true,
   });
 } catch {
